@@ -39,6 +39,7 @@
   .dropzone:hover { border-color: rgb(17 134 108 / 0.55); background-color: rgb(236 253 245 / 0.55); }
   [data-theme="dark"] .dropzone:hover { border-color: rgb(30 166 133 / 0.5); background-color: rgb(6 78 59 / 0.2); }
   #tree, #preview { scrollbar-width: thin; scrollbar-color: rgb(148 163 184 / 0.35) transparent; }
+  @media (min-width: 1024px) { body.sidebar-collapsed #sidebar { display: none; } }
   .dropzone-active { @apply border-brand-500 bg-brand-50 dark:bg-brand-950/40; }
   dialog::backdrop { background: rgb(15 23 42 / 0.5); backdrop-filter: blur(2px); }
 }
@@ -52,7 +53,7 @@
   .segmented { @apply inline-flex rounded-xl bg-slate-100 p-1 dark:bg-slate-800; }
   .segmented > button { @apply rounded-lg px-3 py-1.5 text-sm font-medium text-slate-600 transition dark:text-slate-300; }
   .segmented > button[aria-pressed="true"] { @apply bg-white text-slate-900 shadow-sm dark:bg-slate-950 dark:text-white; }
-  .file-row[aria-selected="true"] { @apply bg-brand-50/70 dark:bg-brand-950/40; box-shadow: inset 2px 0 0 #11866c; }
+  .file-row[aria-selected="true"] { @apply bg-brand-50/70 dark:bg-brand-950/40; }
   .segmented-icons > button { @apply px-2 py-1.5 text-slate-500 dark:text-slate-400; }
   .link { @apply font-medium text-brand-600 underline-offset-2 hover:underline dark:text-brand-400; }
   .kbd { @apply inline-flex min-w-[1.75rem] items-center justify-center rounded-md border border-b-2 border-slate-200 bg-slate-50 px-1.5 py-0.5 font-sans text-xs font-medium text-slate-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300; }

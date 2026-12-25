@@ -53,7 +53,7 @@ export function openShareDialog(target) {
     h('div', { class: 'flex overflow-hidden rounded-xl border border-slate-300 bg-white focus-within:border-brand-500 focus-within:ring-2 focus-within:ring-brand-500/30 dark:border-slate-700 dark:bg-slate-900' },
       h('span', { class: 'flex max-w-[10rem] items-center truncate border-r border-slate-200 bg-slate-50 px-3 text-sm text-slate-500 dark:border-slate-700 dark:bg-slate-800', title: `${location.host}/s/` }, `${location.host}/s/`),
       slug),
-    h('p', { class: 'mt-1 text-xs text-slate-500 dark:text-slate-400' }, 'Необязательно. Латиница, цифры, «-» и «_» — если пусто, адрес сгенерируется случайно.'));
+    h('p', { class: 'mt-1 text-xs text-slate-500 dark:text-slate-400' }, 'Латиница, цифры, дефис и подчёркивание. Оставьте пустым для случайного адреса.'));
   // Подпись на странице (для портала загрузки и запроса файла).
   const caption = h('input', { id: 'share-caption', type: 'text', class: 'input', placeholder: 'Загрузить файлы', maxlength: 200 });
   const captionLabel = h('label', { for: 'share-caption', class: 'mb-1.5 block text-sm font-medium' }, 'Подпись на странице');

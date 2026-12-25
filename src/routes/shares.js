@@ -1,15 +1,19 @@
 // Публичные ссылки: управление (вошедшие, «Редактор» и выше) и гостевая часть (/api/public/s).
+import crypto from 'node:crypto';
 import * as acl from '../acl.js';
 import { hasRole, requireRole } from '../auth.js';
 import { config } from '../config.js';
 import { Router } from '../http.js';
-import { folderFromKey, formatRef, isReservedFolder, isValidFolder, nameFromKey, parseRef, previewKind } from '../keys.js';
+import { contentDisposition, extOf, folderFromKey, formatRef, isReservedFolder, isValidFolder, isValidKey, nameFromKey, parseRef, previewKind } from '../keys.js';
 import { audit, HttpError, rateLimit } from '../middleware/security.js';
+import { OFFICE_EXT, renderOffice } from '../office.js';
 import * as shares from '../shares.js';
 import * as storages from '../storages.js';
 import * as uploadFlow from '../upload-flow.js';
 import * as uploadUsage from '../upload-usage.js';
 import { getUser, isExpired } from '../users.js';
+import { listZip } from '../zip.js';
+import { writeZip } from '../zip-writer.js';
 import { noteQuotaUse, personalUsage } from './files.js';
 
 const MB = 1024 * 1024;
@@ -241,6 +245,151 @@ publicSharesRouter.post('/:id/preview', async (req, res) => {
   // inline — только для PDF (его показывает iframe). Картинки (в т.ч. SVG), видео и аудио
   // отдаём как attachment, чтобы SVG/HTML не мог выполнить скрипт на домене хранилища.
   res.json({ kind: pk.kind, url: await st.presignGet(ref.rel, DOWNLOAD_TTL, { inline: pk.kind === 'pdf', contentType: pk.contentType }) });
+});
+
+// POST /api/public/s/:id/thumbs {keys} — миниатюры изображений в расшаренной папке (только подпись, без запросов к S3).
+publicSharesRouter.post('/:id/thumbs', async (req, res) => {
+  const s = activeShare(req, { type: ['folder'] });
+  if (s.maxDownloads) return res.json({ urls: {} });
+  const keys = req.body?.keys;
+  if (!Array.isArray(keys) || keys.length > 100) throw new HttpError(400, 'Некорректный список файлов');
+  const owner = ownerAllows(s);
+  const urls = {};
+  for (const key of keys) {
+    const ref = parseRef(key);
+    if (!ref) continue;
+    const f = folderFromKey(ref.rel);
+    if (!f.startsWith(s.folder) || !acl.canRead(owner, f)) continue;
+    const pk = previewKind(nameFromKey(ref.rel));
+    if (pk?.kind !== 'image') continue;
+    const st = storages.get(ref.storageId);
+    if (st) urls[key] = await st.presignGet(ref.rel, DOWNLOAD_TTL, { contentType: pk.contentType });
+  }
+  res.json({ urls });
+});
+
+// POST /api/public/s/:id/office {key?} — просмотр docx/xlsx/pptx без скачивания (чтение диапазонами).
+publicSharesRouter.post('/:id/office', async (req, res) => {
+  const s = activeShare(req, { type: ['file', 'folder'] });
+  if (s.maxDownloads) throw new HttpError(403, 'У этой ссылки ограничено число скачиваний — файл можно только скачать');
+  const ref = s.type === 'file' ? parseRef(s.key) : keyInside(s, req.body?.key);
+  if (s.type === 'folder' && !acl.canRead(ownerAllows(s), folderFromKey(ref.rel))) throw new HttpError(404, 'Файл не найден');
+  const ext = extOf(nameFromKey(ref.rel));
+  if (!OFFICE_EXT.has(ext)) throw new HttpError(400, 'Это не документ Office (docx, xlsx, pptx)');
+  const st = storages.get(ref.storageId);
+  const head = st && await st.headObject(ref.rel);
+  if (!head) throw new HttpError(404, 'Файл не найден');
+  if ((head.ContentLength ?? 0) > 50 * MB) throw new HttpError(413, 'Документ слишком большой для просмотра');
+  shares.touch(s);
+  res.json(await wrap(() => renderOffice(st, ref.rel, head.ContentLength ?? 0, ext)));
+});
+
+// POST /api/public/s/:id/zip {key?} — оглавление ZIP-архива (чтение диапазонами, без скачивания).
+const ZIP_EXT = new Set(['zip', 'jar', 'apk', 'epub', 'cbz']);
+publicSharesRouter.post('/:id/zip', async (req, res) => {
+  const s = activeShare(req, { type: ['file', 'folder'] });
+  if (s.maxDownloads) throw new HttpError(403, 'У этой ссылки ограничено число скачиваний — файл можно только скачать');
+  const ref = s.type === 'file' ? parseRef(s.key) : keyInside(s, req.body?.key);
+  if (s.type === 'folder' && !acl.canRead(ownerAllows(s), folderFromKey(ref.rel))) throw new HttpError(404, 'Файл не найден');
+  if (!ZIP_EXT.has(extOf(nameFromKey(ref.rel)))) throw new HttpError(400, 'Это не ZIP-архив');
+  const st = storages.get(ref.storageId);
+  const head = st && await st.headObject(ref.rel);
+  if (!head) throw new HttpError(404, 'Файл не найден');
+  shares.touch(s);
+  const { entries, total, truncated } = await wrap(() => listZip(st, ref.rel, head.ContentLength ?? 0));
+  res.json({ entries: entries.map(({ offset, ...e }) => e), total, truncated });
+});
+
+// ---------- потоковый ZIP расшаренной папки или выбранных файлов ----------
+const GUEST_ARCHIVE_MAX = 2000;
+const guestArchives = new Map(); // token → {shareId, name, entries, exp}
+function uniqueZipPath(name, used) {
+  if (!used.has(name)) { used.add(name); return name; }
+  const dot = name.lastIndexOf('.');
+  const slash = name.lastIndexOf('/');
+  const [base, ext] = dot > slash + 1 ? [name.slice(0, dot), name.slice(dot)] : [name, ''];
+  for (let i = 2; ; i++) {
+    const next = `${base} (${i})${ext}`;
+    if (!used.has(next)) { used.add(next); return next; }
+  }
+}
+
+publicSharesRouter.post('/:id/archive', async (req, res) => {
+  const s = activeShare(req, { type: ['folder'] });
+  if (s.maxDownloads) throw new HttpError(403, 'Для ссылок с лимитом скачиваний архив недоступен — скачивайте файлы по одному');
+  const owner = ownerAllows(s);
+  const keys = Array.isArray(req.body?.keys) ? req.body.keys : [];
+  const items = [];
+  if (keys.length) {
+    if (keys.length > 500) throw new HttpError(400, 'Слишком много файлов сразу');
+    for (const k of keys) {
+      const ref = keyInside(s, k);
+      if (!acl.canRead(owner, folderFromKey(ref.rel))) throw new HttpError(404, 'Файл не найден');
+      const st = storages.get(ref.storageId);
+      if (st) items.push({ st, rel: ref.rel, path: nameFromKey(ref.rel) });
+    }
+  } else {
+    const sub = typeof req.body?.folder === 'string' ? req.body.folder : '';
+    if (!isValidFolder(sub) || !isValidFolder(s.folder + sub)) throw new HttpError(400, 'Некорректный путь папки');
+    const target = s.folder + sub;
+    if (!acl.canSee(owner, target)) throw new HttpError(404, 'Папка не найдена');
+    let tooMany = false;
+    const { warnings } = await storages.everywhere(async (st) => {
+      await st.forEachObject(target, (o) => {
+        if (!isValidKey(o.rel) || isReservedFolder(o.rel)) return;
+        const f = folderFromKey(o.rel);
+        if (!acl.canRead(owner, f)) return;
+        if (items.length >= GUEST_ARCHIVE_MAX) { tooMany = true; return; }
+        items.push({ st, rel: o.rel, size: o.size, lastModified: o.lastModified, path: f.slice(target.length) + nameFromKey(o.rel) });
+      });
+    });
+    if (tooMany) throw new HttpError(413, `В папке больше ${GUEST_ARCHIVE_MAX} файлов — скачайте частями`);
+    if (warnings.length) throw new HttpError(502, 'Часть хранилищ недоступна — архив был бы неполным');
+  }
+  if (!items.length) throw new HttpError(404, 'Нет файлов для скачивания');
+  const now = Date.now();
+  for (const [t, a] of guestArchives) if (a.exp < now) guestArchives.delete(t);
+  if (guestArchives.size >= 15) throw new HttpError(429, 'Слишком много одновременных архивов — подождите немного');
+  const used = new Set();
+  const entries = items.map((it) => ({ ...it, path: uniqueZipPath(it.path, used) }));
+  const name = keys.length ? `Файлы (${keys.length})` : (s.name.split(' / ').at(-1) || 'Архив');
+  const token = crypto.randomBytes(18).toString('base64url');
+  guestArchives.set(token, { shareId: s.id, name, entries, exp: now + 60_000 });
+  res.json({ url: `/api/public/s/${encodeURIComponent(s.id)}/archive/${token}`, count: entries.length });
+});
+
+publicSharesRouter.get('/:id/archive/:token', async (req, res) => {
+  const s = activeShare(req, { type: ['folder'] });
+  const a = guestArchives.get(req.params.token);
+  guestArchives.delete(req.params.token);
+  if (!a || a.exp < Date.now() || a.shareId !== s.id) throw new HttpError(410, 'Ссылка на архив устарела — нажмите «Скачать» ещё раз');
+  for (const e of a.entries) {
+    if (e.size === undefined) {
+      const head = await e.st.headObject(e.rel);
+      if (!head) throw new HttpError(404, `Файл «${nameFromKey(e.rel)}» не найден`);
+      e.size = head.ContentLength ?? 0;
+      e.lastModified = head.LastModified?.toISOString?.() ?? null;
+    }
+  }
+  shares.touch(s, 'downloads');
+  audit(req, 'share.archive', { id: s.id, count: a.entries.length });
+  res.setHeader('Content-Type', 'application/zip');
+  res.setHeader('Content-Disposition', contentDisposition(`${a.name}.zip`));
+  res.setHeader('Cache-Control', 'no-store');
+  let aborted = false;
+  res.on('close', () => { if (!res.writableFinished) aborted = true; });
+  async function* stream() {
+    for (const e of a.entries) {
+      yield { name: e.path, size: e.size, mtime: e.lastModified ? new Date(e.lastModified) : undefined, open: async () => (await e.st.getStream(e.rel)).body };
+    }
+  }
+  try {
+    await writeZip(res, stream(), { isAborted: () => aborted });
+    res.end();
+  } catch (err) {
+    if (!err.aborted) console.error('[share archive]', err?.name, err?.message);
+    res.destroy();
+  }
 });
 
 // ---------- «загрузить мне» ----------

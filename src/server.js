@@ -85,7 +85,29 @@ app.use('/api', api);
 const page = (file) => (req, res) => res.sendFile(path.join(publicDir, file), { cacheControl: 'no-cache' });
 const indexPage = page('index.html');
 const loginPage = page('login.html');
-const sharePage = page('share.html');
+const shareHtml = fs.readFileSync(path.join(publicDir, 'share.html'), 'utf8');
+const escHtml = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+function renderSharePage(req, res, rawId) {
+  const s = sharesStore.get(rawId);
+  const site = branding().name || 'Файлообменник';
+  let title = site;
+  let desc = 'Публичная ссылка на файлы';
+  // Для активных незапароленных ссылок отдаём Open Graph превью (мессенджеры покажут карточку).
+  if (s && sharesStore.stateOf(s) === 'active' && !s.passwordHash) {
+    if (s.type === 'upload') {
+      title = s.caption || 'Загрузить файлы';
+      desc = `Отправка файлов для ${s.createdBy} · ${site}`;
+    } else {
+      title = s.name.split(' / ').at(-1) || site;
+      desc = `${s.type === 'folder' ? 'Папка' : 'Файл'} · поделился ${s.createdBy} · ${site}`;
+    }
+  }
+  const og = `<meta property="og:type" content="website"><meta property="og:title" content="${escHtml(title)}"><meta property="og:description" content="${escHtml(desc)}">`;
+  const html = shareHtml
+    .replace('<title>Файлообменник</title>', `<title>${escHtml(title)} — ${escHtml(site)}</title>${og}`);
+  res.setHeader('Cache-Control', 'no-cache');
+  res.type('text/html; charset=utf-8').send(html);
+}
 
 app.get('/', (req, res) => (currentUser(req) ? indexPage(req, res) : res.redirect(302, '/login')));
 app.get('/index.html', (req, res) => (currentUser(req) ? indexPage(req, res) : res.redirect(302, '/login')));
@@ -105,13 +127,13 @@ const dragLimiter = rateLimit({ windowMs: 60 * 1000, max: 120 });
 app.get('/dl/:token', dragLimiter, dragDownload);
 
 // Страница публичной ссылки: /s/<id> (данные она берёт из /api/public/s/<id>).
-app.get('/s/:id', (req, res) => sharePage(req, res));
+app.get('/s/:id', (req, res) => renderSharePage(req, res, req.params.id));
 
 // Без долгого кеша: браузер каждый раз сверяет ETag (ответ 304 — без тела), поэтому
 // после обновления сайта новые скрипты и стили подхватываются сразу, а не через час.
 app.use(serveStatic(publicDir, { maxAge: 0 }));
 // Портал загрузки по короткому адресу: files.example.com/<адрес> (задаётся у ссылки).
-app.get('/:slug', (req, res, next) => (sharesStore.get(req.params.slug)?.slug ? sharePage(req, res) : next()));
+app.get('/:slug', (req, res, next) => (sharesStore.get(req.params.slug)?.slug ? renderSharePage(req, res, req.params.slug) : next()));
 // Неизвестный адрес: браузеру — страница 404 с монстром, остальным — короткий текст.
 const notFoundPage = fs.readFileSync(path.join(publicDir, '404.html'));
 app.use((req, res) => {

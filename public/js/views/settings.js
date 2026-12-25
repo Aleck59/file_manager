@@ -9,7 +9,7 @@ function section(title, description, ...content) {
   return h('section', { class: 'card grid gap-6 p-5 sm:p-6 md:grid-cols-3' },
     h('div', {},
       h('h3', { class: 'font-semibold' }, title),
-      h('p', { class: 'mt-1 text-sm text-slate-500 dark:text-slate-400' }, description)),
+      description && h('p', { class: 'mt-1 text-sm text-slate-500 dark:text-slate-400' }, description)),
     h('div', { class: 'space-y-4 md:col-span-2' }, ...content));
 }
 
@@ -69,7 +69,7 @@ export function mountSettings(view, ctx) {
     }
   });
 
-  const profile = section('Профиль', 'Ваша учётная запись и пароль.',
+  const profile = section('Профиль', null,
     h('div', { class: 'flex items-center gap-3' },
       h('span', { class: 'flex h-12 w-12 items-center justify-center rounded-full bg-brand-100 text-lg font-semibold uppercase text-brand-700 dark:bg-brand-900 dark:text-brand-200' }, ctx.user.username.slice(0, 1)),
       h('div', {},

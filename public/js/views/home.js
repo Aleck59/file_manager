@@ -97,7 +97,7 @@ function storagesUsage(list, ctx) {
       ? h('span', { class: 'badge bg-rose-50 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300', title: s.error }, 'недоступно')
       : !s.acceptUploads
         ? h('span', { class: 'badge bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300' }, 'только чтение')
-        : h('span', { class: 'badge bg-brand-50 text-brand-700 dark:bg-brand-950/60 dark:text-brand-300' }, 'принимает файлы');
+        : null;
     let bar = null;
     if (p !== null) {
       const fill = h('div', { class: `h-full rounded-full ${tone}` });
@@ -105,7 +105,7 @@ function storagesUsage(list, ctx) {
       bar = h('div', { class: 'mt-2 h-2 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800', role: 'meter',
         'aria-valuemin': '0', 'aria-valuemax': '100', 'aria-valuenow': String(Math.round(p)), 'aria-label': `${s.name}: занято ${Math.round(p)}%` }, fill);
     }
-    return h('li', { class: 'rounded-xl border border-slate-200 p-4 dark:border-slate-800' },
+    return h('li', { class: 'rounded-xl bg-slate-50 p-4 dark:bg-slate-800/50' },
       h('div', { class: 'flex items-center justify-between gap-3' },
         h('span', { class: 'flex min-w-0 items-center gap-2 font-medium' }, icon('server', 'h-4 w-4 text-slate-400'), h('span', { class: 'truncate' }, s.name)),
         status),
@@ -202,8 +202,8 @@ export function mountHome(view, ctx) {
       h('div', { class: 'mb-4 flex items-end justify-between gap-4' },
         h('div', {},
           h('h3', { class: 'font-semibold' }, 'Хранилища'),
-          h('p', { class: 'text-sm text-slate-500 dark:text-slate-400' },
-            ctx.storages.length > 1 ? `${ctx.storages.length} S3-хранилища объединены в один диск` : 'Где физически лежат файлы')),
+          ctx.storages.length > 1 && h('p', { class: 'text-sm text-slate-500 dark:text-slate-400' },
+            `${ctx.storages.length} S3-хранилища объединены в один диск`)),
         ctx.can('admin') && h('a', { href: '#/settings', class: 'text-sm font-medium text-brand-600 hover:underline dark:text-brand-400' }, 'Управлять')),
       storagesList)));
 

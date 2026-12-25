@@ -145,7 +145,7 @@ export function mountDisk(view, ctx, folder, { selectKey, selectId } = {}) {
   const canEdit = ctx.can('editor');
   const [sortBy, sortDir] = prefs.get('sort', 'date-desc').split('-');
   const state = {
-    folders: [], files: [], cursor: null, loading: false, query: '',
+    folders: [], files: [], cursor: null, loading: false, query: '', filter: '',
     selected: selectKey ?? null, // файл в панели предпросмотра
     checked: new Set(), // выбранные (несколько) файлы — ключи
     checkedFolders: new Set(), // выбранные папки — пути
@@ -397,13 +397,31 @@ export function mountDisk(view, ctx, folder, { selectKey, selectId } = {}) {
       h('p', { class: 'font-medium text-brand-800 dark:text-brand-200' }, 'Отпустите, чтобы загрузить'),
       h('p', { class: 'text-sm text-brand-700/80 dark:text-brand-300/80' }, `в «${crumbs.at(-1)[0]}»`)));
 
+  const QUICK_FILTERS = [
+    ['', 'Все'],
+    ['image', 'Фото'],
+    ['video', 'Видео'],
+    ['document', 'Документы'],
+    ['archive', 'Архивы'],
+    ['shared', 'Со ссылкой'],
+  ];
+  const filterChips = QUICK_FILTERS.map(([val, label]) => h('button', {
+    type: 'button', class: 'label-chip', 'aria-pressed': String(state.filter === val), dataset: { filter: val },
+    onclick: () => {
+      state.filter = state.filter === val && val !== '' ? '' : val;
+      for (const b of filterChips) b.setAttribute('aria-pressed', String(b.dataset.filter === state.filter));
+      renderList();
+    },
+  }, label));
+  const filterStrip = h('div', { class: 'hidden flex-wrap items-center gap-1.5 border-b border-slate-100 px-4 py-2 dark:border-slate-800', role: 'group', 'aria-label': 'Быстрый фильтр по типу' }, filterChips);
+
   // overflow-clip, а не hidden: не создаёт свою прокрутку, и шапка с панелью выбора
   // остаётся прилипшей к верху при прокрутке длинного списка.
   const card = h('section', { class: 'card overflow-clip' },
     h('div', { class: 'list-toolbar sticky top-0 z-20 flex min-h-[3.75rem] flex-col gap-3 rounded-t-2xl border-b border-slate-200 bg-white/95 px-4 py-3 backdrop-blur sm:flex-row sm:items-center sm:justify-between dark:border-slate-800 dark:bg-slate-900/95' },
       h('div', { class: 'flex min-h-9 min-w-0 items-center' }, summary, bulkBar),
       toolbar),
-    warnBox, head, list, empty, skeleton, loadMoreWrap);
+    filterStrip, warnBox, head, list, empty, skeleton, loadMoreWrap);
   applyColumns(false);
   applyView();
 
@@ -605,11 +623,16 @@ export function mountDisk(view, ctx, folder, { selectKey, selectId } = {}) {
   // ---------- отрисовка ----------
   function visible() {
     const match = (name) => !state.query || name.toLowerCase().includes(state.query);
+    const matchFilter = (f) => {
+      if (!state.filter) return true;
+      if (state.filter === 'shared') return Boolean(f.public?.active);
+      return categoryOf(f.name) === state.filter;
+    };
     const { by, dir } = state.sort;
     const sign = dir === 'asc' ? 1 : -1;
-    const folders = state.folders.filter((f) => match(f.name));
+    const folders = state.filter ? [] : state.folders.filter((f) => match(f.name));
     if (by === 'name' && dir === 'desc') folders.reverse();
-    let files = state.files.filter((f) => match(f.name)).sort((a, b) => sign * SORTS[by].cmp(a, b));
+    let files = state.files.filter((f) => match(f.name) && matchFilter(f)).sort((a, b) => sign * SORTS[by].cmp(a, b));
     if (state.group) { // группы по дате; порядок групп — как у даты, внутри группы — выбранная сортировка
       const rank = (f) => DATE_GROUPS.findIndex((g) => g.test(f.lastModified));
       const gsign = by === 'date' ? sign : -1;
@@ -642,6 +665,9 @@ export function mountDisk(view, ctx, folder, { selectKey, selectId } = {}) {
 
   function renderList() {
     const { folders, files } = visible();
+    const showFilters = state.files.length > 0;
+    filterStrip.classList.toggle('hidden', !showFilters);
+    filterStrip.classList.toggle('flex', showFilters);
     const focusedKey = document.activeElement?.closest?.('#view [role=option]')?.dataset;
     list.className = state.layout === 'grid' ? 'file-grid' : 'file-list';
     head.classList.toggle('md:grid', state.layout === 'list');
@@ -672,14 +698,21 @@ export function mountDisk(view, ctx, folder, { selectKey, selectId } = {}) {
     const isEmpty = !state.loading && !folders.length && !files.length;
     empty.classList.toggle('hidden', !isEmpty);
     if (isEmpty) {
+      const filtered = Boolean(state.query || state.filter);
       empty.replaceChildren(
-        h('span', { class: 'mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-slate-100 text-slate-400 dark:bg-slate-800' }, icon(state.query ? 'search' : 'folder', 'h-6 w-6')),
-        h('p', { class: 'font-medium' }, state.query ? 'Ничего не найдено' : 'Папка пуста'),
+        h('span', { class: 'mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-slate-100 text-slate-400 dark:bg-slate-800' }, icon(filtered ? 'search' : 'folder', 'h-6 w-6')),
+        h('p', { class: 'font-medium' }, filtered ? 'Ничего не найдено' : 'Папка пуста'),
         h('p', { class: 'mt-1 text-sm text-slate-500 dark:text-slate-400' },
-          state.query ? 'Попробуйте изменить запрос.' : canEdit ? 'Перетащите сюда файлы или папки, вставьте скриншот (Ctrl+V) или нажмите «Загрузить».' : 'Здесь пока нет файлов.'),
+          filtered ? 'Попробуйте изменить запрос или сбросить фильтр.' : canEdit ? 'Перетащите сюда файлы или папки, вставьте скриншот (Ctrl+V) или нажмите «Загрузить».' : 'Здесь пока нет файлов.'),
+        state.filter && h('div', { class: 'mt-4 flex justify-center' },
+          h('button', { type: 'button', class: 'btn-ghost', onclick: () => {
+            state.filter = '';
+            for (const b of filterChips) b.setAttribute('aria-pressed', String(b.dataset.filter === ''));
+            renderList();
+          } }, icon('close'), 'Сбросить фильтр')),
         state.query && h('div', { class: 'mt-5 flex justify-center' },
           h('a', { class: 'btn-ghost', href: searchHash({ q: search.value.trim() }) }, icon('search'), 'Искать по всему диску')),
-        canEdit && !state.query && h('div', { class: 'mt-5 flex justify-center gap-2' },
+        canEdit && !filtered && h('div', { class: 'mt-5 flex justify-center gap-2' },
           h('button', { type: 'button', class: 'btn-primary', onclick: () => ctx.pickFiles(folder) }, icon('upload'), 'Загрузить файлы'),
           h('button', { type: 'button', class: 'btn-ghost', onclick: () => ctx.pickFolder(folder) }, icon('folderUp'), 'Папку')));
     }

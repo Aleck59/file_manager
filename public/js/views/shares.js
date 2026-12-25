@@ -70,7 +70,7 @@ export function mountShares(view, ctx) {
       h('div', { class: 'min-w-0 flex-1' },
         h('div', { class: 'flex flex-wrap items-center gap-2' },
           h('span', { class: 'truncate text-sm font-medium', title: s.name }, s.name),
-          h('span', { class: `badge ${tone}` }, stateText),
+          s.state !== 'active' && h('span', { class: `badge ${tone}` }, stateText),
           s.hasPassword && h('span', { class: 'badge bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300' }, 'пароль'),
           reminder && h('span', { class: 'badge bg-amber-50 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300' }, reminder)),
         s.request && s.caption && h('p', { class: 'truncate text-xs text-slate-600 dark:text-slate-300' }, `«${s.caption}»`),
@@ -131,7 +131,7 @@ export function mountShares(view, ctx) {
     ];
     const done = await openDialog({
       title: isUpload ? 'Настройки ссылки' : 'Своё название ссылки',
-      text: `Адрес вида ${location.host}/s/USER_TEXT — латиница, цифры, «-» и «_». Оставьте пустым для случайного ID.`,
+      text: `Адрес вида ${location.host}/s/USER_TEXT. Латиница, цифры, дефис и подчёркивание. Оставьте пустым для случайного адреса.`,
       confirmLabel: 'Сохранить',
       fields,
       onSubmit: ({ slug, caption }) => api.updateShare(s.id, {

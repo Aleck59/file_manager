@@ -171,9 +171,7 @@ export function adminSettings(ctx) {
         h('span', { class: 'mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-slate-100 text-sm font-semibold text-slate-500 dark:bg-slate-800 dark:text-slate-400', title: 'Порядок' }, String(i + 1)),
         h('div', { class: 'min-w-0 flex-1' },
           h('p', { class: 'flex flex-wrap items-center gap-2 font-medium' }, st.name,
-            st.acceptUploads
-              ? h('span', { class: 'badge bg-brand-50 text-brand-700 dark:bg-brand-950/60 dark:text-brand-300' }, 'принимает файлы')
-              : h('span', { class: 'badge bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300' }, 'только чтение'),
+            !st.acceptUploads && h('span', { class: 'badge bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300' }, 'только чтение'),
             st.quotaGb > 0 && h('span', { class: 'badge bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300' }, `квота ${st.quotaGb} ГБ`),
             st.storageClass && h('span', { class: 'badge bg-sky-50 text-sky-700 dark:bg-sky-950/60 dark:text-sky-300', title: 'Класс хранения новых файлов' }, st.storageClass)),
           h('p', { class: 'truncate text-sm text-slate-500 dark:text-slate-400', title: `${st.endpoint} · ${st.bucket}/${st.prefix}` },
@@ -798,7 +796,7 @@ export function adminSettings(ctx) {
         const r = await api.checkUpdate();
         renderCommits(r.commits);
         if (r.dirty) {
-          setStatus(status, 'error', 'На сервере есть изменённые файлы проекта — сначала сохраните или откатите их через git.');
+          setStatus(status, 'error', 'На сервере есть изменённые файлы проекта. Сохраните или откатите их через git.');
         } else if (r.upToDate) {
           setStatus(status, 'ok', `Установлена последняя версия (${r.currentSha}).`);
         } else {
@@ -840,7 +838,7 @@ export function adminSettings(ctx) {
         const r = await api.runUpdate();
         renderCommits(r.commits);
         if (!r.updated) {
-          setStatus(status, 'ok', `Обновлений нет — уже стоит актуальная версия (${r.after}).`);
+          setStatus(status, 'ok', `Установлена актуальная версия (${r.after}).`);
           checkBtn.disabled = false;
           updateBtn.disabled = false;
           return;

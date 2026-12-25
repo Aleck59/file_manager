@@ -118,6 +118,20 @@ function initSidebar() {
   }
   $('#sidebar-open').append(icon('menu', 'h-5 w-5'));
   $('#sidebar-close').append(icon('close'));
+  const collapseBtn = $('#sidebar-collapse');
+  const syncCollapse = (collapsed) => {
+    document.body.classList.toggle('sidebar-collapsed', collapsed);
+    collapseBtn.replaceChildren(icon(collapsed ? 'menu' : 'chevronLeft', 'h-5 w-5'));
+    collapseBtn.title = collapsed ? 'Показать боковую панель' : 'Скрыть боковую панель';
+    collapseBtn.setAttribute('aria-label', collapseBtn.title);
+    collapseBtn.setAttribute('aria-pressed', String(collapsed));
+  };
+  syncCollapse(prefs.get('sidebar-collapsed', '0') === '1');
+  collapseBtn.addEventListener('click', () => {
+    const next = !document.body.classList.contains('sidebar-collapsed');
+    prefs.set('sidebar-collapsed', next ? '1' : '0');
+    syncCollapse(next);
+  });
   const themeBtn = $('#theme-toggle');
   const syncThemeBtn = () => {
     const dark = document.documentElement.dataset.theme === 'dark';
@@ -754,7 +768,22 @@ async function start() {
     enqueue([...e.target.files], uploadTarget);
     e.target.value = '';
   });
-  $('#uploads-hide').addEventListener('click', () => $('#uploads').classList.add('hidden'));
+  const syncUploadPill = () => {
+    const pill = $('#uploads-pill');
+    const panelHidden = $('#uploads').classList.contains('hidden');
+    const n = uploadItems.size;
+    pill.classList.toggle('hidden', !panelHidden || n === 0);
+    if (n > 0) pill.replaceChildren(icon('upload', 'h-3.5 w-3.5 text-brand-600'), `Загрузка: ${n}`);
+  };
+  $('#uploads-pill').addEventListener('click', () => {
+    $('#uploads').classList.remove('hidden');
+    syncUploadPill();
+  });
+  $('#uploads-hide').addEventListener('click', () => {
+    $('#uploads').classList.add('hidden');
+    syncUploadPill();
+  });
+  setInterval(syncUploadPill, 1000);
   $('#uploads-pause').addEventListener('click', () => {
     const list = [...uploadItems];
     const pauseAll = !list.every((i) => i.control.paused);
