@@ -134,4 +134,6 @@ export const api = {
   cleanupDiagnose: (id, key) => request('POST', `/api/settings/storages/${encodeURIComponent(id)}/diagnose/cleanup`, { key }),
   resetSessions: () => request('POST', '/api/settings/sessions/reset'),
   restart: () => request('POST', '/api/settings/restart'),
+  checkUpdate: () => request('GET', '/api/settings/update/check'),
+  runUpdate: () => request('POST', '/api/settings/update'),
 };

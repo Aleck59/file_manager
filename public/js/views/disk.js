@@ -375,19 +375,21 @@ export function mountDisk(view, ctx, folder, { selectKey, selectId } = {}) {
     for (const cell of Object.values(headCells)) cell.querySelector(':scope > .col-resizer')?.remove();
     for (let i = 1; i < order.length; i++) headCells[order[i]].prepend(resizer(order[i - 1], order[i]));
   }
-  const head = h('div', { class: 'list-head hidden items-center gap-4 border-b border-slate-200 px-4 py-2 text-xs font-medium uppercase tracking-wide text-slate-400 md:grid dark:border-slate-800' },
+  const head = h('div', { class: 'list-head hidden items-center gap-4 border-b border-slate-200 px-4 py-2 text-xs font-medium text-slate-500 md:grid dark:border-slate-800 dark:text-slate-400' },
     headCells.name, headCells.size, headCells.date, headCells.actions);
   renderHead();
 
-  const dropzone = canEdit && h('div', { class: 'dropzone group hidden items-center sm:flex gap-3 rounded-2xl border border-dashed border-slate-300 bg-white/60 px-4 py-3 text-sm dark:border-slate-700 dark:bg-slate-900/40' },
-    h('span', { class: 'flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-brand-50 text-brand-600 dark:bg-brand-950 dark:text-brand-400' }, icon('upload')),
-    h('p', { class: 'min-w-0 text-slate-600 dark:text-slate-300', title: 'Файлы и папки можно перетащить сюда или вставить из буфера (Ctrl+V)' },
+  const dropzone = canEdit && h('div', { class: 'dropzone group hidden items-center sm:flex gap-3 rounded-xl border border-dashed border-slate-300 bg-white/70 px-3.5 py-2 text-sm dark:border-slate-700 dark:bg-slate-900/50' },
+    h('span', { class: 'flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-brand-50 text-brand-600 dark:bg-brand-950 dark:text-brand-400' }, icon('upload')),
+    h('p', { class: 'min-w-0 flex-1 text-slate-600 dark:text-slate-300', title: 'Файлы и папки можно перетащить сюда или вставить из буфера (Ctrl+V)' },
       'Перетащите сюда или загрузите ',
       h('button', { type: 'button', class: 'link', onclick: () => ctx.pickFiles(folder) }, 'файлы'),
       ' · ',
       h('button', { type: 'button', class: 'link', onclick: () => ctx.pickFolder(folder) }, 'папку'),
       ' · ',
-      h('button', { type: 'button', class: 'link', onclick: () => ctx.importFromUrl(folder) }, 'по ссылке')));
+      h('button', { type: 'button', class: 'link', onclick: () => ctx.importFromUrl(folder) }, 'по ссылке')),
+    h('span', { class: 'hidden items-center gap-1.5 text-xs text-slate-400 lg:inline-flex' },
+      h('kbd', { class: 'kbd' }, 'Ctrl V'), 'вставка'));
 
   const overlay = h('div', { class: 'drop-overlay pointer-events-none absolute inset-3 z-10 hidden items-center justify-center rounded-2xl border-2 border-dashed border-brand-500 bg-brand-50/90 backdrop-blur-sm dark:bg-brand-950/80' },
     h('div', { class: 'text-center' },

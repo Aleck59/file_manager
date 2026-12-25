@@ -8,7 +8,9 @@ import { audit, HttpError, rateLimit } from '../middleware/security.js';
 import * as shares from '../shares.js';
 import * as storages from '../storages.js';
 import * as uploadFlow from '../upload-flow.js';
+import * as uploadUsage from '../upload-usage.js';
 import { getUser, isExpired } from '../users.js';
+import { noteQuotaUse, personalUsage } from './files.js';
 
 const MB = 1024 * 1024;
 const DOWNLOAD_TTL = 10 * 60;
@@ -102,7 +104,13 @@ const STATE_TEXT = {
 function readCookie(req, name) {
   for (const part of (req.headers.cookie ?? '').split(';')) {
     const i = part.indexOf('=');
-    if (i > 0 && part.slice(0, i).trim() === name) return decodeURIComponent(part.slice(i + 1).trim());
+    if (i > 0 && part.slice(0, i).trim() === name) {
+      try {
+        return decodeURIComponent(part.slice(i + 1).trim());
+      } catch {
+        return undefined;
+      }
+    }
   }
   return undefined;
 }
@@ -230,14 +238,34 @@ publicSharesRouter.post('/:id/preview', async (req, res) => {
   if (!head) throw new HttpError(404, 'Файл не найден');
   if (PREVIEW_MAX[pk.kind] && (head.ContentLength ?? 0) > PREVIEW_MAX[pk.kind]) throw new HttpError(413, 'Файл слишком большой для просмотра');
   shares.touch(s);
-  res.json({ kind: pk.kind, url: await st.presignGet(ref.rel, DOWNLOAD_TTL, { inline: true, contentType: pk.contentType }) });
+  // inline — только для PDF (его показывает iframe). Картинки (в т.ч. SVG), видео и аудио
+  // отдаём как attachment, чтобы SVG/HTML не мог выполнить скрипт на домене хранилища.
+  res.json({ kind: pk.kind, url: await st.presignGet(ref.rel, DOWNLOAD_TTL, { inline: pk.kind === 'pdf', contentType: pk.contentType }) });
 });
 
 // ---------- «загрузить мне» ----------
+async function uploadLimitForShare(s, size) {
+  let maxSize = Math.min(config.limits.maxFileSize, (s.maxFileSizeMb ?? Infinity) * MB);
+  const owner = ownerAllows(s);
+  if (owner) {
+    let daily;
+    try { daily = uploadUsage.check(owner, size); } catch (err) { throw new HttpError(err.status ?? 429, err.message); }
+    if (daily !== null) maxSize = Math.min(maxSize, daily);
+    if (owner.quotaMb && acl.inPersonal(owner, s.folder)) {
+      const left = owner.quotaMb * MB - await personalUsage(owner);
+      if (left <= 0 || (Number.isSafeInteger(size) && size > left)) {
+        throw new HttpError(507, 'В папке получателя недостаточно места');
+      }
+      maxSize = Math.min(maxSize, left);
+    }
+  }
+  return { maxSize, owner };
+}
+
 publicSharesRouter.post('/:id/upload', async (req, res) => {
   const s = activeShare(req, { type: ['upload'] });
-  const maxSize = Math.min(config.limits.maxFileSize, (s.maxFileSizeMb ?? Infinity) * MB);
   const { name, size, type } = req.body ?? {};
+  const { maxSize } = await uploadLimitForShare(s, size);
   res.json(await wrap(() => uploadFlow.planUpload({ name, size, type, folder: s.folder, maxSize })));
 });
 
@@ -252,9 +280,13 @@ publicSharesRouter.post('/:id/upload/parts', async (req, res) => {
 publicSharesRouter.post('/:id/upload/complete', async (req, res) => {
   const s = activeShare(req, { type: ['upload'] });
   keyInside(s, req.body?.key, { exact: true });
-  const maxSize = Math.min(config.limits.maxFileSize, (s.maxFileSizeMb ?? Infinity) * MB);
+  const { maxSize, owner } = await uploadLimitForShare(s, 0);
   const uploadId = req.body?.uploadId === undefined ? undefined : String(req.body.uploadId);
   const { file, st, rel, size } = await wrap(() => uploadFlow.completeUpload(req.body?.key, uploadId, { maxSize }));
+  if (owner) {
+    uploadUsage.note(owner, size);
+    if (acl.inPersonal(owner, s.folder)) noteQuotaUse(owner, size);
+  }
   // «Кто» — имя, которое гость сам указал на странице (необязательно).
   // eslint-disable-next-line no-control-regex
   const from = typeof req.body?.from === 'string' ? req.body.from.replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, 100) : '';

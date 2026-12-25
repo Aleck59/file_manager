@@ -48,7 +48,9 @@ app.get('/branding/logo', (req, res) => {
 });
 
 // Загрузка логотипа: base64 в JSON больше общего лимита API (32 КБ), поэтому — отдельный маршрут.
-app.put('/api/settings/logo', json({ limit: Math.ceil(MAX_LOGO * 1.4) + 1024 }), sameOriginOnly, requireAuth, requireRole('admin'), (req, res) => {
+const logoLimiter = rateLimit({ windowMs: 60 * 1000, max: 30 });
+app.put('/api/settings/logo', logoLimiter, json({ limit: Math.ceil(MAX_LOGO * 1.4) + 1024 }), sameOriginOnly, requireAuth, requireRole('admin'), (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
   const data = req.body?.data;
   if (typeof data !== 'string') throw new HttpError(400, 'Нет файла');
   saveLogo(Buffer.from(data, 'base64'));
@@ -99,7 +101,8 @@ app.get('/sw.js', page('sw.js'));
 app.post('/share-target', (req, res) => res.redirect(303, '/#/inbox'));
 
 // Перетаскивание файла на рабочий стол: подписанная ссылка на 50 минут (см. files.js).
-app.get('/dl/:token', dragDownload);
+const dragLimiter = rateLimit({ windowMs: 60 * 1000, max: 120 });
+app.get('/dl/:token', dragLimiter, dragDownload);
 
 // Страница публичной ссылки: /s/<id> (данные она берёт из /api/public/s/<id>).
 app.get('/s/:id', (req, res) => sharePage(req, res));

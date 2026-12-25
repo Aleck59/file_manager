@@ -16,7 +16,7 @@ import { authenticate, hasRole } from './auth.js';
 import * as auditLog from './audit-log.js';
 import { config } from './config.js';
 import {
-  folderFromKey, formatRef, generateKey, isValidFolder, isValidKey, rebuildKey, sanitizeFileName, sanitizeFolderName,
+  folderFromKey, formatRef, generateKey, isReservedFolder, isValidFolder, isValidKey, rebuildKey, sanitizeFileName, sanitizeFolderName,
 } from './keys.js';
 import * as labels from './labels.js';
 import * as sharesStore from './shares.js';
@@ -24,7 +24,7 @@ import * as storages from './storages.js';
 import * as trash from './trash.js';
 import { streamInto } from './url-import.js';
 import { getUser, isExpired } from './users.js';
-import { personalUsage, reserveQuota, treeSize } from './routes/files.js';
+import { noteQuotaUse, personalUsage, reserveQuota, treeSize } from './routes/files.js';
 import * as uploadUsage from './upload-usage.js';
 
 const PREFIX = '/dav';
@@ -36,6 +36,7 @@ const fail = (status, message) => Object.assign(new Error(message), { status });
 // успешную пару логин/пароль помним 5 минут по её хешу.
 const authCache = new Map(); // sha256(заголовок) → {username, readOnly, until}
 const failures = new Map(); // ip → {count, reset}
+const MAX_FAILURES = 5000;
 
 function rateLimited(ip) {
   const f = failures.get(ip);
@@ -43,9 +44,17 @@ function rateLimited(ip) {
   return f.count >= 10;
 }
 function noteFailure(ip) {
+  const now = Date.now();
   const f = failures.get(ip);
-  if (!f || f.reset < Date.now()) failures.set(ip, { count: 1, reset: Date.now() + 15 * 60_000 });
-  else f.count += 1;
+  if (!f || f.reset < now) {
+    if (failures.size >= MAX_FAILURES) {
+      for (const [k, v] of failures) if (v.reset < now) failures.delete(k);
+      if (failures.size >= MAX_FAILURES) failures.delete(failures.keys().next().value);
+    }
+    failures.set(ip, { count: 1, reset: now + 15 * 60_000 });
+  } else {
+    f.count += 1;
+  }
 }
 
 async function authenticateDav(req) {
@@ -280,6 +289,7 @@ async function put(req, res, ctx, segs) {
   }
   storages.noteUploaded(st.id, job.loaded);
   uploadUsage.note(ctx.user, job.loaded);
+  if (acl.inPersonal(ctx.user, folder)) noteQuotaUse(ctx.user, job.loaded);
   // Перезапись: новый файл уже на месте, прежний удаляем (метка и ссылки переходят к новому).
   if (existing?.type === 'file') {
     const old = storages.resolveRef(existing.file.key);
@@ -338,14 +348,15 @@ async function mkcol(req, res, ctx, segs) {
 function destinationOf(req) {
   const dest = req.headers.destination;
   if (!dest) throw fail(400, 'Нет заголовка Destination');
-  let pathname;
+  let u;
   try {
-    pathname = new URL(dest, config.appOrigin).pathname;
+    u = new URL(dest, config.appOrigin);
   } catch {
     throw fail(400, 'Некорректный Destination');
   }
-  if (!pathname.startsWith(`${PREFIX}/`)) throw fail(502, 'Destination вне WebDAV');
-  return parsePath(pathname.slice(PREFIX.length));
+  if (u.origin !== config.appOrigin) throw fail(502, 'Destination на другом домене');
+  if (!u.pathname.startsWith(`${PREFIX}/`)) throw fail(502, 'Destination вне WebDAV');
+  return parsePath(u.pathname.slice(PREFIX.length));
 }
 
 async function moveOrCopy(req, res, ctx, segs, copy) {
@@ -396,6 +407,7 @@ async function moveOrCopy(req, res, ctx, segs, copy) {
       await reserveQuota(ctx.user, destPath, size).catch((err) => { throw fail(err.status ?? 507, err.message); });
       await storages.everywhere(async (st) => {
         await st.forEachObject(target.path, async (o) => {
+          if (isReservedFolder(o.rel)) return;
           if (filter && !acl.canRead(ctx.user, folderFromKey(o.rel))) return;
           await st.copyObject(o.rel, destPath + o.rel.slice(target.path.length), o.size, undefined, o.storageClass ?? st.storageClass);
         });
@@ -418,10 +430,22 @@ async function moveOrCopy(req, res, ctx, segs, copy) {
   res.end();
 }
 
+const MAX_DAV_META_BODY = 64 * 1024;
+async function drainBody(req) {
+  let bytes = 0;
+  for await (const chunk of req) {
+    bytes += chunk.length;
+    if (bytes > MAX_DAV_META_BODY) {
+      req.destroy();
+      throw fail(413, 'Слишком большое тело запроса');
+    }
+  }
+}
+
 // Блокировки: настоящих нет (файл в S3 и так пишется целиком), но Finder и Windows без
 // ответа на LOCK открывают диск только для чтения. Отдаём формальную блокировку.
 async function lock(req, res, ctx) {
-  for await (const _ of req) { /* тело не нужно */ }
+  await drainBody(req);
   if (ctx.readOnly) throw fail(403, 'Токен только для чтения');
   const token = `opaquelocktoken:${crypto.randomUUID()}`;
   const body = `<?xml version="1.0" encoding="utf-8"?>\n<d:prop xmlns:d="DAV:"><d:lockdiscovery><d:activelock><d:locktype><d:write/></d:locktype><d:lockscope><d:exclusive/></d:lockscope><d:depth>0</d:depth><d:owner>${esc(ctx.user.username)}</d:owner><d:timeout>Second-3600</d:timeout><d:locktoken><d:href>${token}</d:href></d:locktoken></d:activelock></d:lockdiscovery></d:prop>`;
@@ -433,7 +457,7 @@ async function lock(req, res, ctx) {
 
 // PROPPATCH (Windows записывает время файла) — принимаем и ничего не меняем.
 async function proppatch(req, res, segs) {
-  for await (const _ of req) { /* тело не нужно */ }
+  await drainBody(req);
   const body = `<?xml version="1.0" encoding="utf-8"?>\n<d:multistatus xmlns:d="DAV:"><d:response><d:href>${esc(href(folderOf(segs.slice(0, -1)), segs.at(-1) ?? ''))}</d:href><d:propstat><d:prop/><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response></d:multistatus>`;
   res.statusCode = 207;
   res.setHeader('Content-Type', 'application/xml; charset=utf-8');

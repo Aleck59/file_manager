@@ -200,7 +200,7 @@ export function createApp({ trustProxy = () => 0 } = {}) {
     req.path = q === -1 ? req.url : req.url.slice(0, q);
     req.routePath = req.path;
     req.originalUrl = req.url;
-    req.query = Object.fromEntries(new URLSearchParams(q === -1 ? '' : req.url.slice(q + 1)));
+    req.query = Object.assign(Object.create(null), Object.fromEntries(new URLSearchParams(q === -1 ? '' : req.url.slice(q + 1))));
     req.get = (name) => req.headers[name.toLowerCase()];
 
     // req.ip как в Express с trust proxy = N: адрес на N шагов от нас по X-Forwarded-For.

@@ -13,9 +13,10 @@
 </head>
 <body class="login-bg min-h-screen">
   <main class="mx-auto flex min-h-screen w-full max-w-2xl flex-col px-4 py-10">
-    <header class="mb-8 flex items-center justify-center gap-2.5">
+    <header class="relative mb-8 flex items-center justify-center gap-2.5">
       <img id="brand-logo" src="/favicon.svg" alt="" class="h-8 w-8 rounded-lg object-contain">
-      <span id="brand-name" class="font-semibold tracking-tight">Файлообменник</span>
+      <span id="brand-name" class="text-base font-semibold tracking-tight">Файлообменник</span>
+      <button id="share-theme" type="button" class="icon-btn absolute right-0" title="Переключить тему" aria-label="Переключить тему"></button>
     </header>
     <div id="share" class="card p-6 shadow-lg shadow-slate-900/5" aria-live="polite">
       <div class="h-24 animate-pulse rounded-xl bg-slate-100 dark:bg-slate-800"></div>

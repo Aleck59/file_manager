@@ -3,16 +3,17 @@
 // Изменения сохраняются в data/settings.json и применяются сразу; HOST и PORT — после перезапуска.
 // Хранилища S3 (единый диск) — списком; секретные ключи наружу никогда не отдаются.
 import crypto from 'node:crypto';
-import { setSessionCookie } from '../auth.js';
+import { requireSession, setSessionCookie } from '../auth.js';
 import {
   addStorage, config, describeSettings, exportSettings, importSettings, findStorageDef, isField, parseField, parseStorageDef, PLACEMENTS,
   publicStorage, removeStorage, reorderStorages, resetSettings, setPlacement, settingsFilePath, updateSettings, updateStorage,
 } from '../config.js';
 import { Router } from '../http.js';
-import { audit, HttpError } from '../middleware/security.js';
+import { audit, HttpError, rateLimit } from '../middleware/security.js';
 import { branding, removeLogo } from '../branding.js';
 import { Storage, testConnection, preflightCheck } from '../s3.js';
 import * as storagesRegistry from '../storages.js';
+import * as updater from '../updater.js';
 import { getUser } from '../users.js';
 
 export const settingsRouter = Router();
@@ -220,6 +221,35 @@ settingsRouter.post('/restart', (req, res) => {
   res.json({ ok: true, supervised });
   // SIGTERM → штатное завершение (server.js), менеджер процессов запустит приложение заново.
   setTimeout(() => process.kill(process.pid, 'SIGTERM'), 300);
+});
+
+// ---------- автообновление (только администратор, только браузерная сессия) ----------
+const updateLimiter = rateLimit({ windowMs: 5 * 60 * 1000, max: 10, message: 'Слишком частые запросы обновления, подождите пару минут' });
+
+// GET /api/settings/update/check — проверить наличие новых коммитов в origin/main
+settingsRouter.get('/update/check', requireSession, updateLimiter, async (req, res) => {
+  try {
+    res.json({ ...(await updater.checkUpdate()), supervised });
+  } catch (err) {
+    throw err instanceof HttpError ? err : new HttpError(err.status ?? 502, err.message);
+  }
+});
+
+// POST /api/settings/update — скачать обновление с GitHub и перезапустить приложение
+settingsRouter.post('/update', requireSession, updateLimiter, async (req, res) => {
+  let result;
+  try {
+    result = await updater.applyUpdate();
+  } catch (err) {
+    throw err instanceof HttpError ? err : new HttpError(err.status ?? 502, err.message);
+  }
+  console.log(`[update] ${req.user.username}: ${result.before} → ${result.after} (updated=${result.updated})`);
+  audit(req, 'server.update', { before: result.before, after: result.after, updated: result.updated, depsInstalled: result.depsInstalled });
+  const restarting = Boolean(result.updated && supervised);
+  res.json({ ...result, supervised, restarting });
+  if (restarting) {
+    setTimeout(() => process.kill(process.pid, 'SIGTERM'), 400);
+  }
 });
 
 // ---------- диагностика загрузки из браузера ----------

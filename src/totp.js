@@ -119,7 +119,9 @@ export function issueTicket(user, via = 'password') {
 /** @param {(name: string) => object|null} getUser @returns {{user, via}|null} */
 export function readTicket(ticket, getUser) {
   if (typeof ticket !== 'string' || ticket.length > 300) return null;
-  const [name, exp, via, sig] = ticket.split('.');
+  const parts = ticket.split('.');
+  if (parts.length !== 4) return null;
+  const [name, exp, via, sig] = parts;
   if (!sig || !(Number(exp) > Date.now() / 1000)) return null;
   const user = getUser(Buffer.from(name, 'base64url').toString());
   if (!user?.totp) return null;

@@ -25,12 +25,36 @@ const TYPE = { file: ['file', 'Файл'], folder: ['folder', 'Папка — п
 export function mountShares(view, ctx) {
   ctx.setHeader(h('h1', { class: 'truncate text-base font-semibold' }, 'Ссылки'), []);
   let showAll = false;
+  let filterState = 'all';
+  let query = '';
+  let allShares = [];
   const list = h('ul', { class: 'divide-y divide-slate-100 dark:divide-slate-800' });
-  const allToggle = ctx.can('admin') && h('label', { class: 'flex items-center gap-2 text-sm' },
-    h('input', { type: 'checkbox', class: 'check', onchange: (e) => { showAll = e.target.checked; load(); } }), 'Ссылки всех пользователей');
+  const allToggle = ctx.can('admin') && h('label', { class: 'flex cursor-pointer items-center gap-2 text-sm text-slate-600 dark:text-slate-300' },
+    h('input', { type: 'checkbox', class: 'check', onchange: (e) => { showAll = e.target.checked; load(); } }), 'Всех пользователей');
+
+  const filterBtns = [['all', 'Все'], ['active', 'Активные'], ['inactive', 'Архив']].map(([val, label]) => h('button', {
+    type: 'button', 'aria-pressed': String(filterState === val), dataset: { filter: val },
+    onclick: () => {
+      filterState = val;
+      for (const b of filterBtns) b.setAttribute('aria-pressed', String(b.dataset.filter === val));
+      renderList();
+    },
+  }, label));
+  const searchInput = h('input', {
+    type: 'search', class: 'input py-1.5 pl-9 sm:w-56', placeholder: 'Поиск по имени или адресу',
+    'aria-label': 'Поиск по ссылкам',
+    oninput: (e) => { query = e.target.value.trim().toLowerCase(); renderList(); },
+  });
+  const toolbar = h('div', { class: 'flex flex-wrap items-center justify-between gap-3' },
+    h('div', { class: 'flex flex-wrap items-center gap-3' },
+      h('div', { class: 'segmented', role: 'group', 'aria-label': 'Фильтр ссылок' }, filterBtns),
+      allToggle),
+    h('div', { class: 'relative min-w-0 flex-1 sm:flex-none' },
+      h('span', { class: 'pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400' }, icon('search')),
+      searchInput));
 
   view.replaceChildren(h('div', { class: 'mx-auto max-w-5xl space-y-4 p-4 sm:p-6' },
-    allToggle && h('div', { class: 'flex justify-end' }, allToggle),
+    toolbar,
     h('section', { class: 'card overflow-hidden' }, list)));
 
   function row(s) {
@@ -41,7 +65,7 @@ export function mountShares(view, ctx) {
     const stats = s.type === 'upload'
       ? `загружено ${s.uploads}${s.maxUploads ? ` из ${s.maxUploads}` : ''}`
       : `скачиваний ${s.downloads}${s.maxDownloads ? ` из ${s.maxDownloads}` : ''}`;
-    return h('li', { class: 'flex items-start gap-3 px-4 py-3' },
+    return h('li', { class: 'flex items-start gap-3 px-4 py-3 transition-colors hover:bg-slate-50 dark:hover:bg-slate-800/40' },
       h('span', { class: 'mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400' }, icon(ic)),
       h('div', { class: 'min-w-0 flex-1' },
         h('div', { class: 'flex flex-wrap items-center gap-2' },
@@ -53,10 +77,14 @@ export function mountShares(view, ctx) {
         h('p', { class: 'text-xs tabular-nums text-slate-500 dark:text-slate-400' },
           [typeText, stats, s.expiresAt ? `до ${formatDateShort(s.expiresAt)}` : 'бессрочно',
             s.lastAccess && `открывали ${formatDateShort(s.lastAccess)}`, showAll && s.createdBy].filter(Boolean).join(' · ')),
-        h('p', { class: 'truncate font-mono text-xs text-slate-400', title: `Создана ${formatDate(s.createdAt)}` }, url)),
+        h('a', {
+          href: url, target: '_blank', rel: 'noopener',
+          class: 'block truncate font-mono text-xs text-slate-500 hover:text-brand-600 hover:underline dark:text-slate-400 dark:hover:text-brand-400',
+          title: `Открыть ссылку · создана ${formatDate(s.createdAt)}`,
+        }, url)),
       h('div', { class: 'flex shrink-0 gap-0.5' },
         s.type === 'upload' && h('button', { type: 'button', class: 'icon-btn', title: 'Статистика', 'aria-label': `Статистика ссылки «${s.name}»`, onclick: () => showStats(s) }, icon('chart')),
-        s.type === 'upload' && !s.request && h('button', { type: 'button', class: 'icon-btn', title: 'Адрес и подпись', 'aria-label': `Адрес и подпись ссылки «${s.name}»`, onclick: () => editPortal(s) }, icon('pencil')),
+        s.state === 'active' && h('button', { type: 'button', class: 'icon-btn', title: s.type === 'upload' ? 'Адрес и подпись' : 'Изменить адрес ссылки', 'aria-label': `Изменить адрес ссылки «${s.name}»`, onclick: () => editShare(s) }, icon('pencil')),
         s.state === 'active' && h('button', { type: 'button', class: 'icon-btn', title: 'Скопировать', 'aria-label': `Скопировать ссылку на «${s.name}»`,
           onclick: async () => { await copyToClipboard(url); toast('Ссылка скопирована', 'success'); } }, icon('copy')),
         s.state === 'active'
@@ -64,11 +92,28 @@ export function mountShares(view, ctx) {
           : h('button', { type: 'button', class: 'icon-btn-danger', title: 'Убрать из списка', 'aria-label': `Убрать ссылку на «${s.name}»`, onclick: () => remove(s) }, icon('trash'))));
   }
 
+  function renderList() {
+    const filtered = allShares.filter((s) => {
+      if (filterState === 'active' && s.state !== 'active') return false;
+      if (filterState === 'inactive' && s.state === 'active') return false;
+      if (query) {
+        const hay = `${s.name} ${s.slug ?? ''} ${s.id} ${s.caption ?? ''}`.toLowerCase();
+        if (!hay.includes(query)) return false;
+      }
+      return true;
+    });
+    const emptyText = allShares.length
+      ? 'По фильтру ничего не найдено'
+      : 'Ссылок пока нет. Создать — «Поделиться» в меню файла или папки';
+    list.replaceChildren(...(filtered.length ? filtered.map(row)
+      : [h('li', { class: 'px-6 py-16 text-center text-sm text-slate-500 dark:text-slate-400' }, emptyText)]));
+  }
+
   async function load() {
     try {
       const { shares } = await api.shares(showAll);
-      list.replaceChildren(...(shares.length ? shares.map(row)
-        : [h('li', { class: 'px-6 py-16 text-center text-sm text-slate-500 dark:text-slate-400' }, 'Ссылок пока нет. Создать — «Поделиться» в меню файла или папки')]));
+      allShares = shares;
+      renderList();
     } catch (err) {
       toast(err.message, 'error');
     }
@@ -77,16 +122,22 @@ export function mountShares(view, ctx) {
     if (!(await confirmDialog('Отозвать ссылку?', `«${s.name}» перестанет открываться по этой ссылке.`, 'Отозвать'))) return;
     try { await api.revokeShare(s.id); toast('Ссылка отозвана', 'success'); load(); } catch (err) { toast(err.message, 'error'); }
   }
-  async function editPortal(s) {
+  async function editShare(s) {
+    const isUpload = s.type === 'upload';
+    const fields = [
+      { name: 'slug', label: 'Своё название ссылки', value: s.slug ?? '', optional: true, maxlength: 60, placeholder: 'USER_TEXT',
+        hint: `Адрес: ${location.host}/s/<название>` },
+      ...(isUpload ? [{ name: 'caption', label: s.request ? 'Что прислать' : 'Подпись на странице', value: s.caption ?? '', optional: true, maxlength: 200, placeholder: 'Загрузить файлы' }] : []),
+    ];
     const done = await openDialog({
-      title: 'Портал загрузки',
-      text: `Адрес вида ${location.host}/<адрес> — латиница, цифры, дефис. Пусто — обычная ссылка /s/…`,
+      title: isUpload ? 'Настройки ссылки' : 'Своё название ссылки',
+      text: `Адрес вида ${location.host}/s/USER_TEXT — латиница, цифры, «-» и «_». Оставьте пустым для случайного ID.`,
       confirmLabel: 'Сохранить',
-      fields: [
-        { name: 'slug', label: 'Свой адрес', value: s.slug ?? '', optional: true, maxlength: 40, placeholder: 'a' },
-        { name: 'caption', label: 'Подпись на странице', value: s.caption ?? '', optional: true, maxlength: 200, placeholder: 'Загрузить файлы' },
-      ],
-      onSubmit: ({ slug, caption }) => api.updateShare(s.id, { slug: slug.trim().toLowerCase() || null, caption: caption.trim() || null }),
+      fields,
+      onSubmit: ({ slug, caption }) => api.updateShare(s.id, {
+        slug: slug.trim() || null,
+        ...(isUpload ? { caption: caption.trim() || null } : {}),
+      }),
     });
     if (done?.share) {
       toast('Сохранено', 'success');

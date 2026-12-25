@@ -80,7 +80,7 @@ export function mountSettings(view, ctx) {
   // ---------- интерфейс ----------
   const ui = section('Интерфейс', 'Хранятся в этом браузере.',
     field('Тема', segmented([['system', 'Системная'], ['light', 'Светлая'], ['dark', 'Тёмная']], prefs.get('theme', 'system'),
-      (v) => { prefs.set('theme', v); applyTheme(v); }, 'Тема')),
+      (v) => { prefs.set('theme', v); applyTheme(v); window.dispatchEvent(new CustomEvent('fm-theme')); }, 'Тема')),
     field('Срок действия ссылок по умолчанию',
       segmented(Object.entries(TTL_LABELS), prefs.get('link-ttl', '86400'), (v) => { prefs.set('link-ttl', v); toast(`Ссылки будут действовать ${TTL_LABELS[v]}`); }, 'Срок ссылок'),
       'Для кнопки «Скопировать ссылку». Максимум, который допускает S3, — 7 дней.'),
@@ -93,9 +93,26 @@ export function mountSettings(view, ctx) {
   const tokens = section('API-токены', 'Доступ для скриптов и программ без пароля.', tokensBlock(ctx));
   const twoFactor = section('Двухфакторная аутентификация', 'Код из приложения на телефоне при каждом входе.', twoFactorBlock(ctx));
   const sections = [profile, twoFactor, security, ui, tokens];
+  const jumps = [
+    ['Профиль', profile],
+    ['2FA', twoFactor],
+    ['Сессии', security],
+    ['Интерфейс', ui],
+    ['API-токены', tokens],
+  ];
 
   // Все параметры сервера (.env) — только для администратора.
-  if (ctx.can('admin')) sections.push(adminSettings(ctx));
+  if (ctx.can('admin')) {
+    const admin = adminSettings(ctx);
+    sections.push(admin);
+    jumps.push(['Хранилища и сервер', admin]);
+  }
+
+  const jumpNav = h('nav', { class: 'flex flex-wrap gap-1.5', 'aria-label': 'Разделы настроек' },
+    jumps.map(([label, target]) => h('button', {
+      type: 'button', class: 'label-chip',
+      onclick: () => target.scrollIntoView({ behavior: 'smooth', block: 'start' }),
+    }, label)));
 
   // Версия сервера — видно, применилось ли обновление (scripts/update.sh).
   const v = ctx.version;
@@ -103,7 +120,7 @@ export function mountSettings(view, ctx) {
     [`Версия ${v.version}`, v.sha && `коммит ${v.sha}`, v.branch && v.branch !== 'main' && `ветка ${v.branch}`,
       `запущено ${formatDate(v.startedAt)}`].filter(Boolean).join(' · '));
   view.replaceChildren(h('div', { class: 'mx-auto max-w-4xl space-y-6 p-4 sm:p-6' },
-    ...sections, versionLine));
+    jumpNav, ...sections, versionLine));
 
   return { unmount() {} };
 }

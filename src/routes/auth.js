@@ -90,7 +90,7 @@ function readCookie(req, name) {
 // билет лежит в HttpOnly-cookie (страница входа его не видит).
 authRouter.post('/login/2fa', twoFactorLimiter, (req, res) => {
   const t = totp.readTicket(req.body?.ticket ?? readCookie(req, TICKET_COOKIE), getUser);
-  if (!t) throw new HttpError(401, 'Время на ввод кода истекло — войдите заново');
+  if (!t || isExpired(t.user)) throw new HttpError(401, 'Время на ввод кода истекло — войдите заново');
   const kind = checkSecondFactor(t.user, req.body?.code);
   if (!kind) {
     console.warn(`[auth] неверный код 2FA: ${t.user.username} ip=${req.ip}`);
@@ -240,7 +240,7 @@ function clockSkew() {
 
 // Смена собственного пароля. После неё выдаём новую cookie — старые сессии
 // (на других устройствах) становятся недействительными.
-authRouter.post('/password', requireAuth, loginLimiter, async (req, res) => {
+authRouter.post('/password', requireAuth, requireSession, loginLimiter, async (req, res) => {
   const { currentPassword, newPassword } = req.body ?? {};
   if (typeof currentPassword !== 'string' || !(await verifyPassword(currentPassword, req.user.passwordHash))) {
     throw new HttpError(400, 'Текущий пароль указан неверно');

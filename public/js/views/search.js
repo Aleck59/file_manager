@@ -36,6 +36,19 @@ export function mountSearch(view, ctx, params) {
   const chips = h('div', { class: 'flex flex-wrap items-center gap-1.5', role: 'group', 'aria-label': 'Метка' },
     ...LABELS.map(([id, name]) => chip(id, name, labelDot(id))));
   const syncChips = () => { for (const b of chips.children) b.setAttribute('aria-pressed', String(b.dataset.label === state.label)); };
+  const resetBtn = h('button', {
+    type: 'button', class: 'btn-ghost hidden px-2.5 py-1 text-xs',
+    onclick: () => {
+      state.q = '';
+      state.category = '';
+      state.label = '';
+      input.value = '';
+      category.value = '';
+      syncChips();
+      run();
+      input.focus();
+    },
+  }, icon('close', 'h-3.5 w-3.5'), 'Сбросить');
   const status = h('p', { class: 'text-sm text-slate-500 dark:text-slate-400', role: 'status' });
   const results = h('ul', { class: 'divide-y divide-slate-100 dark:divide-slate-800' });
   const resultsCard = h('section', { class: 'card hidden overflow-hidden' }, results);
@@ -45,8 +58,13 @@ export function mountSearch(view, ctx, params) {
       h('div', { class: 'relative min-w-0 flex-1' },
         h('span', { class: 'pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400' }, icon('search')), input),
       h('div', { class: 'flex gap-2' }, category, h('button', { type: 'submit', class: 'btn-primary' }, 'Найти'))),
-    chips);
-  form.addEventListener('submit', (e) => { e.preventDefault(); state.q = input.value.trim(); run(); });
+    h('div', { class: 'flex flex-wrap items-center justify-between gap-2' }, chips, resetBtn));
+  let debounceTimer;
+  input.addEventListener('input', () => {
+    clearTimeout(debounceTimer);
+    debounceTimer = setTimeout(() => { state.q = input.value.trim(); run(); }, 280);
+  });
+  form.addEventListener('submit', (e) => { e.preventDefault(); clearTimeout(debounceTimer); state.q = input.value.trim(); run(); });
   category.addEventListener('change', () => { state.category = category.value; run(); });
 
   view.replaceChildren(h('div', { class: 'mx-auto max-w-5xl space-y-4 p-4 sm:p-6' }, form, status, resultsCard));
@@ -69,8 +87,10 @@ export function mountSearch(view, ctx, params) {
 
   async function run() {
     const params = { q: state.q, category: state.category, label: state.label };
+    const hasFilters = Boolean(state.q || state.category || state.label);
+    resetBtn.classList.toggle('hidden', !hasFilters);
     history.replaceState(null, '', searchHash(params));
-    if (!state.q && !state.category && !state.label) {
+    if (!hasFilters) {
       status.textContent = 'Введите часть имени, выберите тип или метку.';
       resultsCard.classList.add('hidden');
       return;
@@ -96,5 +116,5 @@ export function mountSearch(view, ctx, params) {
 
   run();
   if (!state.q) input.focus();
-  return { unmount() { seq++; } };
+  return { unmount() { clearTimeout(debounceTimer); seq++; } };
 }

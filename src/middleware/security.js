@@ -74,18 +74,22 @@ export function sameOriginOnly(req, res, next) {
 
 // Простой in-memory rate limiter (фиксированное окно). Для одного процесса
 // на маленьком VDS этого достаточно и не требует Redis.
-export function rateLimit({ windowMs, max, message = 'Слишком много запросов, попробуйте позже' }) {
+export function rateLimit({ windowMs, max, maxEntries = 10_000, message = 'Слишком много запросов, попробуйте позже' }) {
   const hits = new Map();
-  const timer = setInterval(() => {
-    const now = Date.now();
+  const prune = (now) => {
     for (const [ip, entry] of hits) if (entry.reset <= now) hits.delete(ip);
-  }, windowMs);
+  };
+  const timer = setInterval(() => prune(Date.now()), windowMs);
   timer.unref();
 
   return (req, res, next) => {
     const now = Date.now();
     let entry = hits.get(req.ip);
     if (!entry || entry.reset <= now) {
+      if (hits.size >= maxEntries) {
+        prune(now);
+        if (hits.size >= maxEntries) hits.delete(hits.keys().next().value);
+      }
       entry = { count: 0, reset: now + windowMs };
       hits.set(req.ip, entry);
     }

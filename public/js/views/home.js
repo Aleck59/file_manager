@@ -25,13 +25,17 @@ function greeting() {
   return 'Добрый вечер';
 }
 
-function statTile(label, value, sub, iconName) {
-  return h('div', { class: 'card p-5' },
+function statTile(label, value, sub, iconName, href) {
+  const inner = [
     h('div', { class: 'flex items-center justify-between' },
       h('p', { class: 'text-sm text-slate-500 dark:text-slate-400' }, label),
       h('span', { class: 'text-slate-400' }, icon(iconName))),
     h('p', { class: 'mt-2 text-2xl font-semibold tracking-tight tabular-nums' }, value),
-    sub && h('p', { class: 'mt-0.5 text-xs text-slate-500 dark:text-slate-400' }, sub));
+    sub && h('p', { class: 'mt-0.5 text-xs text-slate-500 dark:text-slate-400' }, sub),
+  ];
+  return href
+    ? h('a', { href, class: 'card block p-5 transition-colors hover:border-brand-300 dark:hover:border-brand-800' }, ...inner)
+    : h('div', { class: 'card p-5' }, ...inner);
 }
 
 // Подсказка при наведении на сегмент полосы.
@@ -168,8 +172,11 @@ export function mountHome(view, ctx) {
   const largest = h('ul', { class: 'divide-y divide-slate-100 dark:divide-slate-800' }, h('li', { class: 'm-5 h-24 animate-pulse rounded-lg bg-slate-100 dark:bg-slate-800' }));
 
   view.replaceChildren(h('div', { class: 'mx-auto max-w-6xl space-y-6 p-4 sm:p-6' },
-    h('div', {},
-      h('h2', { class: 'text-2xl font-semibold tracking-tight' }, `${greeting()}, ${ctx.user.username}`)),
+    h('div', { class: 'flex flex-wrap items-center justify-between gap-3' },
+      h('h2', { class: 'text-2xl font-semibold tracking-tight' }, `${greeting()}, ${ctx.user.username}`),
+      h('div', { class: 'flex flex-wrap items-center gap-2' },
+        h('a', { href: diskHash(''), class: 'btn-ghost border border-slate-200 dark:border-slate-800' }, icon('folder'), 'Открыть диск'),
+        h('a', { href: '#/search', class: 'btn-ghost border border-slate-200 dark:border-slate-800' }, icon('search'), 'Поиск'))),
     ctx.personal && personalCard(ctx),
     tiles,
     h('div', { class: 'grid gap-6 lg:grid-cols-5' },
@@ -213,12 +220,12 @@ export function mountHome(view, ctx) {
       ]);
       if (!alive) return;
       tiles.replaceChildren(
-        statTile('Файлов', stats.files.toLocaleString('ru-RU') + (stats.complete ? '' : '+'), null, 'file'),
+        statTile('Файлов', stats.files.toLocaleString('ru-RU') + (stats.complete ? '' : '+'), null, 'file', diskHash('')),
         statTile('Занято', formatSize(stats.size), stats.complete ? null : 'по первым 20 000 объектам', 'server'),
-        statTile('Папок', stats.folders.toLocaleString('ru-RU'), null, 'folder'),
+        statTile('Папок', stats.folders.toLocaleString('ru-RU'), null, 'folder', diskHash('')),
         usersCount !== null
-          ? statTile('Пользователи', usersCount.toLocaleString('ru-RU'), null, 'users')
-          : statTile('Ваша роль', ctx.roleLabel(ctx.user.role), null, 'key'));
+          ? statTile('Пользователи', usersCount.toLocaleString('ru-RU'), null, 'users', '#/users')
+          : statTile('Ваша роль', ctx.roleLabel(ctx.user.role), null, 'key', '#/settings'));
       structure.replaceWith(breakdown(stats));
       storagesList.replaceWith(storagesUsage(stats.storages, ctx));
       growth.replaceWith(usageChart(stats.history ?? []));

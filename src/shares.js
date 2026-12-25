@@ -41,17 +41,22 @@ function newId() {
 }
 const ID_RE = /^[a-zA-Z0-9]{12}$/;
 
-// Короткий адрес портала: files.example.com/<адрес> (латиница, цифры, дефис). Адреса страниц
-// и служебных файлов сайта заняты.
-const SLUG_RE = /^[a-z0-9](?:[a-z0-9-]{0,38}[a-z0-9])?$/;
+// Короткий/пользовательский адрес ссылки: /s/<USER_TEXT> (и /<адрес> для порталов).
+// Латиница (в любом регистре), цифры, дефис и подчёркивание, до 60 символов.
+const SLUG_RE = /^[a-zA-Z0-9](?:[a-zA-Z0-9_-]{0,58}[a-zA-Z0-9])?$/;
 const RESERVED = new Set(['api', 's', 'login', 'logout', 'dav', 'css', 'js', 'icons', 'index', 'index.html', 'login.html', 'share.html',
-  'offline.html', 'sw.js', 'favicon.svg', 'manifest.webmanifest', 'share-target', 'branding', 'admin', 'settings', 'healthz', 'robots.txt']);
+  'offline.html', 'sw.js', 'favicon.svg', 'manifest.webmanifest', 'share-target', 'branding', 'admin', 'settings', 'healthz', 'robots.txt', 'dl']);
 
 function checkSlug(slug, selfId) {
   if (slug === null || slug === undefined || slug === '') return null;
-  const v = String(slug).trim().toLowerCase();
-  if (!SLUG_RE.test(v) || RESERVED.has(v)) throw fail(400, 'Адрес: латиница, цифры и дефис, до 40 символов (служебные слова заняты)');
-  if (shares.some((x) => x.slug === v && x.id !== selfId && !x.revoked)) throw fail(409, `Адрес «${v}» уже занят другой ссылкой`);
+  const v = String(slug).trim();
+  const low = v.toLowerCase();
+  if (!SLUG_RE.test(v) || RESERVED.has(low)) {
+    throw fail(400, 'Адрес: латиница, цифры, «-» и «_», от 1 до 60 символов (служебные слова заняты)');
+  }
+  if (shares.some((x) => (x.slug?.toLowerCase() === low || x.id.toLowerCase() === low) && x.id !== selfId && !x.revoked)) {
+    throw fail(409, `Адрес «${v}» уже занят другой ссылкой`);
+  }
   return v;
 }
 const checkCaption = (c) => (c === null || c === undefined ? null : String(c).trim().slice(0, 200) || null);
@@ -131,9 +136,11 @@ export function get(id) {
     const byId = shares.find((s) => s.id === id);
     if (byId) return byId;
   }
-  // Короткий адрес: действующая ссылка важнее отозванной с тем же адресом.
+  // Пользовательский адрес (/s/USER_TEXT или /<slug>): поиск без учёта регистра,
+  // действующая ссылка важнее отозванной с тем же адресом.
   const slug = id.toLowerCase();
-  return shares.find((s) => s.slug === slug && !s.revoked) ?? shares.find((s) => s.slug === slug) ?? null;
+  return shares.find((s) => s.slug?.toLowerCase() === slug && !s.revoked)
+    ?? shares.find((s) => s.slug?.toLowerCase() === slug) ?? null;
 }
 
 /** Изменить короткий адрес и подпись. */

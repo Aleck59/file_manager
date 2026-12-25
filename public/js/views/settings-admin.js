@@ -119,7 +119,7 @@ export function adminSettings(ctx) {
 
   function render() {
     const f = Object.fromEntries(data.fields.map((x) => [x.key, x]));
-    root.replaceChildren(storagesCard(), limitsCard(f), usersCard(f), appCard(f), brandCard(f), backupCard(), transferCard(), infoCard());
+    root.replaceChildren(storagesCard(), limitsCard(f), usersCard(f), appCard(f), brandCard(f), backupCard(), transferCard(), updateCard(), infoCard());
   }
 
   // ---------- Хранилища (единый диск) ----------
@@ -766,6 +766,105 @@ export function adminSettings(ctx) {
     }
     load();
     return card('Резервное копирование', 'Копия хранилища в другое: новые и изменённые файлы, по расписанию или вручную. Лежит в служебной папке .backup — на диске не видна.', 'server', body);
+  }
+
+  // ---------- Автообновление ----------
+  function updateCard() {
+    const status = statusLine();
+    const commitsBox = h('ul', { class: 'hidden divide-y divide-slate-100 rounded-xl border border-slate-200 text-xs dark:divide-slate-800 dark:border-slate-800' });
+    const checkBtn = h('button', { type: 'button', class: 'btn-ghost border border-slate-200 dark:border-slate-700', onclick: check }, icon('refresh'), 'Проверить обновления');
+    const updateBtn = h('button', { type: 'button', class: 'btn-primary', onclick: runUpdate }, icon('download'), 'Обновить сейчас');
+
+    const v = ctx.version;
+    const currentLine = v
+      ? `Текущая версия: ${v.version}${v.sha ? ` (коммит ${v.sha}` : ''}${v.branch ? `, ветка ${v.branch}` : ''}${v.sha ? ')' : ''}`
+      : 'Информация о текущей версии недоступна';
+
+    function renderCommits(commits) {
+      if (!commits?.length) {
+        commitsBox.classList.add('hidden');
+        return;
+      }
+      commitsBox.replaceChildren(...commits.map((c) => h('li', { class: 'flex items-baseline gap-2.5 px-3 py-2' },
+        h('code', { class: 'shrink-0 font-mono text-slate-400' }, c.sha),
+        h('span', { class: 'min-w-0 flex-1 break-words text-slate-700 dark:text-slate-300' }, c.subject))));
+      commitsBox.classList.remove('hidden');
+    }
+
+    async function check() {
+      checkBtn.disabled = true;
+      setStatus(status, 'info', 'Проверяем обновления на GitHub…');
+      try {
+        const r = await api.checkUpdate();
+        renderCommits(r.commits);
+        if (r.dirty) {
+          setStatus(status, 'error', 'На сервере есть изменённые файлы проекта — сначала сохраните или откатите их через git.');
+        } else if (r.upToDate) {
+          setStatus(status, 'ok', `Установлена последняя версия (${r.currentSha}).`);
+        } else {
+          setStatus(status, 'ok', `Доступно обновление: ${r.currentSha} → ${r.remoteSha} (${r.behind} новых коммитов).`);
+        }
+      } catch (err) {
+        setStatus(status, 'error', err.message);
+      } finally {
+        checkBtn.disabled = false;
+      }
+    }
+
+    async function waitForRestart(expectedSha) {
+      for (let i = 0; i < 40; i++) {
+        await new Promise((r) => setTimeout(r, 1000));
+        try {
+          const res = await fetch('/healthz', { cache: 'no-store' });
+          if (res.ok) {
+            const hData = await res.json().catch(() => ({}));
+            if (!expectedSha || hData.commit === expectedSha || i >= 4) {
+              location.reload();
+              return;
+            }
+          }
+        } catch { /* сервер перезапускается */ }
+      }
+      setStatus(status, 'info', 'Сервер обновлён — обновите страницу вручную (Ctrl+F5).');
+    }
+
+    async function runUpdate() {
+      const warn = data.supervised
+        ? 'Приложение скачает обновления из ветки main и автоматически перезапустится на пару секунд.'
+        : 'Менеджер процессов (systemd/PM2) не обнаружен: файлы обновятся, но перезапустить приложение может потребоваться вручную.';
+      if (!(await confirmDialog('Обновить приложение?', warn, 'Обновить'))) return;
+      checkBtn.disabled = true;
+      updateBtn.disabled = true;
+      setStatus(status, 'info', 'Скачиваем обновления и применяем их…');
+      try {
+        const r = await api.runUpdate();
+        renderCommits(r.commits);
+        if (!r.updated) {
+          setStatus(status, 'ok', `Обновлений нет — уже стоит актуальная версия (${r.after}).`);
+          checkBtn.disabled = false;
+          updateBtn.disabled = false;
+          return;
+        }
+        if (r.restarting) {
+          setStatus(status, 'ok', `Обновлено (${r.before} → ${r.after}). Перезапуск сервера, страница обновится сама…`);
+          await waitForRestart(r.after);
+        } else {
+          setStatus(status, 'ok', `Обновлено (${r.before} → ${r.after}). Перезапустите службу на сервере, чтобы применить новую версию.`);
+          checkBtn.disabled = false;
+          updateBtn.disabled = false;
+        }
+      } catch (err) {
+        setStatus(status, 'error', err.message);
+        checkBtn.disabled = false;
+        updateBtn.disabled = false;
+      }
+    }
+
+    return card('Обновление приложения', 'Проверка и установка новой версии с GitHub (ветка main). Доступно только администраторам.', 'refresh',
+      h('p', { class: 'text-sm text-slate-600 dark:text-slate-300' }, currentLine),
+      h('div', { class: 'flex flex-wrap gap-2' }, checkBtn, updateBtn),
+      status,
+      commitsBox);
   }
 
   // ---------- Служебное ----------

@@ -35,6 +35,10 @@
     .progress.is-finishing > div, .upload-row { animation: none; }
   }
   .label-chip { @apply inline-flex items-center gap-1.5 rounded-full border border-slate-200 px-2.5 py-1 text-xs font-medium text-slate-600 transition hover:bg-slate-100 aria-pressed:border-brand-500 aria-pressed:bg-brand-50 aria-pressed:text-brand-700 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800 dark:aria-pressed:bg-brand-950/50 dark:aria-pressed:text-brand-300; }
+  .dropzone { transition: border-color 150ms cubic-bezier(.22, 1, .36, 1), background-color 150ms cubic-bezier(.22, 1, .36, 1); }
+  .dropzone:hover { border-color: rgb(17 134 108 / 0.55); background-color: rgb(236 253 245 / 0.55); }
+  [data-theme="dark"] .dropzone:hover { border-color: rgb(30 166 133 / 0.5); background-color: rgb(6 78 59 / 0.2); }
+  #tree, #preview { scrollbar-width: thin; scrollbar-color: rgb(148 163 184 / 0.35) transparent; }
   .dropzone-active { @apply border-brand-500 bg-brand-50 dark:bg-brand-950/40; }
   dialog::backdrop { background: rgb(15 23 42 / 0.5); backdrop-filter: blur(2px); }
 }
@@ -48,7 +52,7 @@
   .segmented { @apply inline-flex rounded-xl bg-slate-100 p-1 dark:bg-slate-800; }
   .segmented > button { @apply rounded-lg px-3 py-1.5 text-sm font-medium text-slate-600 transition dark:text-slate-300; }
   .segmented > button[aria-pressed="true"] { @apply bg-white text-slate-900 shadow-sm dark:bg-slate-950 dark:text-white; }
-  .file-row[aria-selected="true"] { @apply bg-brand-50/70 dark:bg-brand-950/40; }
+  .file-row[aria-selected="true"] { @apply bg-brand-50/70 dark:bg-brand-950/40; box-shadow: inset 2px 0 0 #11866c; }
   .segmented-icons > button { @apply px-2 py-1.5 text-slate-500 dark:text-slate-400; }
   .link { @apply font-medium text-brand-600 underline-offset-2 hover:underline dark:text-brand-400; }
   .kbd { @apply inline-flex min-w-[1.75rem] items-center justify-center rounded-md border border-b-2 border-slate-200 bg-slate-50 px-1.5 py-0.5 font-sans text-xs font-medium text-slate-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300; }
@@ -58,7 +62,7 @@
 @layer components {
   .file-list { @apply divide-y divide-slate-100 dark:divide-slate-800; }
   /* Заголовок группы «Сегодня / На этой неделе…»: на всю ширину и в списке, и в плитке. */
-  .list-group-head { @apply col-span-full bg-slate-50/80 px-4 pb-1.5 pt-3 text-xs font-semibold uppercase tracking-wide text-slate-500 dark:bg-slate-900/60 dark:text-slate-400; }
+  .list-group-head { @apply col-span-full bg-slate-50/80 px-4 pb-1.5 pt-3 text-xs font-medium text-slate-500 dark:bg-slate-900/60 dark:text-slate-400; }
   .file-grid > .list-group-head { @apply -mb-1 bg-transparent px-1 pt-1; }
   .file-row, .list-head { grid-template-columns: minmax(0, 1fr) auto; }
   .file-row { @apply grid cursor-pointer items-center gap-x-4 px-4 py-2.5 outline-none; transition: background-color 120ms ease-out; }
@@ -102,7 +106,7 @@
   .preview-resizer { @apply absolute inset-y-0 -left-1.5 z-10 hidden w-3 cursor-col-resize touch-none sm:block; }
   .preview-resizer::after { content: ''; @apply absolute inset-y-0 left-1/2 w-0.5 -translate-x-1/2 bg-transparent transition-colors; }
   .preview-resizer:hover::after, .preview-resizer:focus-visible::after, body.is-col-resizing .preview-resizer::after { @apply bg-brand-500; }
-  .sort-head { @apply inline-flex items-center gap-1 rounded uppercase tracking-wide transition-colors hover:text-slate-700 dark:hover:text-slate-200; }
+  .sort-head { @apply inline-flex items-center gap-1 rounded transition-colors hover:text-slate-700 dark:hover:text-slate-200; }
   .sort-head.is-active { @apply text-slate-700 dark:text-slate-200; }
   .sort-arrow { opacity: 0; transition: opacity 120ms ease-out, transform 150ms ease-out; }
   .sort-head:hover .sort-arrow, .sort-head.is-active .sort-arrow { opacity: 1; }

@@ -2,7 +2,7 @@
 // владельцу («загрузить мне»). Работает без входа; пароль ссылки — через /unlock.
 import { ProgressView } from './progress.js';
 import { UploadCancelled, uploadFile } from './uploader.js';
-import { $, extOf, fileBadge, formatDate, formatSize, h, icon, toast } from './ui.js';
+import { $, applyTheme, extOf, fileBadge, formatDate, formatSize, h, icon, prefs, toast } from './ui.js';
 
 // /s/<id> или короткий адрес портала /<адрес>
 const segs = location.pathname.split('/').filter(Boolean).map(decodeURIComponent);
@@ -28,6 +28,23 @@ fetch('/api/branding').then((r) => r.json()).then((b) => {
   if (b.name) { $('#brand-name').textContent = b.name; document.title = b.name; }
   if (b.logo) $('#brand-logo').src = b.logo;
 }).catch(() => {});
+
+const themeBtn = $('#share-theme');
+if (themeBtn) {
+  const syncTheme = () => {
+    const dark = document.documentElement.dataset.theme === 'dark';
+    themeBtn.replaceChildren(icon(dark ? 'sun' : 'moon'));
+    themeBtn.title = dark ? 'Светлая тема' : 'Тёмная тема';
+    themeBtn.setAttribute('aria-label', themeBtn.title);
+  };
+  syncTheme();
+  themeBtn.addEventListener('click', () => {
+    const next = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
+    prefs.set('theme', next);
+    applyTheme(next);
+    syncTheme();
+  });
+}
 
 function message(iconName, title, text, tone = 'bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400') {
   box.replaceChildren(h('div', { class: 'py-6 text-center' },

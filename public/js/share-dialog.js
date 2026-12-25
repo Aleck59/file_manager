@@ -3,8 +3,8 @@ import { api } from './api.js';
 import { copyToClipboard, folderLabel, formatDate, h, icon, toast } from './ui.js';
 import qrcode from './vendor/qrcode.js';
 
-// Короткий адрес портала (files.example.com/a), если он задан, иначе /s/<id>.
-export const shareUrl = (id, slug) => (slug ? `${location.origin}/${slug}` : `${location.origin}/s/${id}`);
+// Пользовательский адрес (/s/USER_TEXT), если задан, иначе /s/<id>.
+export const shareUrl = (id, slug) => `${location.origin}/s/${encodeURIComponent(slug || id)}`;
 
 function qrCanvas(text) {
   const qr = qrcode(0, 'M');
@@ -43,17 +43,21 @@ export function openShareDialog(target) {
   const limitLabel = h('label', { for: 'share-limit', class: 'mb-1.5 block text-sm font-medium' }, 'Лимит скачиваний');
   const maxSize = h('input', { id: 'share-maxsize', type: 'number', class: 'input', min: 1, placeholder: 'как в настройках', inputmode: 'numeric' });
   const maxSizeWrap = h('div', { class: 'hidden' }, h('label', { for: 'share-maxsize', class: 'mb-1.5 block text-sm font-medium' }, 'Макс. размер файла, МБ'), maxSize);
-  // Портал загрузки: свой короткий адрес и подпись на странице.
-  const slug = h('input', { id: 'share-slug', type: 'text', class: 'min-w-0 flex-1 bg-transparent px-3 py-2.5 text-sm outline-none', placeholder: 'a', autocomplete: 'off', spellcheck: 'false', maxlength: 40 });
+  // Свой адрес ссылки (/s/USER_TEXT) доступен для файлов, папок и порталов.
+  const slug = h('input', {
+    id: 'share-slug', type: 'text', class: 'min-w-0 flex-1 bg-transparent px-3 py-2.5 text-sm outline-none',
+    placeholder: 'USER_TEXT', autocomplete: 'off', spellcheck: 'false', maxlength: 60,
+  });
+  const slugWrap = h('div', { class: 'sm:col-span-2' },
+    h('label', { for: 'share-slug', class: 'mb-1.5 block text-sm font-medium' }, 'Своё название ссылки'),
+    h('div', { class: 'flex overflow-hidden rounded-xl border border-slate-300 bg-white focus-within:border-brand-500 focus-within:ring-2 focus-within:ring-brand-500/30 dark:border-slate-700 dark:bg-slate-900' },
+      h('span', { class: 'flex max-w-[10rem] items-center truncate border-r border-slate-200 bg-slate-50 px-3 text-sm text-slate-500 dark:border-slate-700 dark:bg-slate-800', title: `${location.host}/s/` }, `${location.host}/s/`),
+      slug),
+    h('p', { class: 'mt-1 text-xs text-slate-500 dark:text-slate-400' }, 'Необязательно. Латиница, цифры, «-» и «_» — если пусто, адрес сгенерируется случайно.'));
+  // Подпись на странице (для портала загрузки и запроса файла).
   const caption = h('input', { id: 'share-caption', type: 'text', class: 'input', placeholder: 'Загрузить файлы', maxlength: 200 });
   const captionLabel = h('label', { for: 'share-caption', class: 'mb-1.5 block text-sm font-medium' }, 'Подпись на странице');
-  const slugWrap = h('div', {});
-  slugWrap.append(h('label', { for: 'share-slug', class: 'mb-1.5 block text-sm font-medium' }, 'Свой адрес'),
-    h('div', { class: 'flex overflow-hidden rounded-xl border border-slate-300 bg-white focus-within:border-brand-500 focus-within:ring-2 focus-within:ring-brand-500/30 dark:border-slate-700 dark:bg-slate-900' },
-      h('span', { class: 'flex items-center border-r border-slate-200 bg-slate-50 px-3 text-sm text-slate-500 dark:border-slate-700 dark:bg-slate-800' }, `${location.host}/`), slug));
-  const portalWrap = h('div', { class: 'hidden grid gap-4 sm:col-span-2 sm:grid-cols-2' },
-    slugWrap,
-    h('div', {}, captionLabel, caption));
+  const portalWrap = h('div', { class: 'hidden sm:col-span-2' }, captionLabel, caption);
   const error = h('p', { class: 'hidden rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-700 dark:bg-rose-950/60 dark:text-rose-300', role: 'alert' });
   const submit = h('button', { type: 'submit', class: 'btn-primary' }, icon('link'), 'Создать ссылку');
   const form = h('form', { class: 'space-y-4 p-6' },
@@ -65,6 +69,7 @@ export function openShareDialog(target) {
       h('div', {}, h('label', { for: 'share-pass', class: 'mb-1.5 block text-sm font-medium' }, 'Пароль'), password),
       h('div', {}, limitLabel, limit),
       maxSizeWrap,
+      slugWrap,
       portalWrap),
     error,
     h('div', { class: 'flex justify-end gap-2' },
@@ -78,8 +83,6 @@ export function openShareDialog(target) {
     limitLabel.textContent = upload ? 'Лимит файлов' : 'Лимит скачиваний';
     maxSizeWrap.classList.toggle('hidden', !upload);
     portalWrap.classList.toggle('hidden', !upload);
-    // Запрос — всегда со сроком (по нему и напоминание), без своего адреса.
-    slugWrap.classList.toggle('hidden', t === 'request');
     captionLabel.textContent = t === 'request' ? 'Что прислать' : 'Подпись на странице';
     caption.placeholder = t === 'request' ? 'Например: скан паспорта' : 'Загрузить файлы';
     forever.hidden = t === 'request';
@@ -99,7 +102,7 @@ export function openShareDialog(target) {
         maxDownloads: t !== 'upload' && limit.value ? Number(limit.value) : null,
         maxUploads: t === 'upload' && limit.value ? Number(limit.value) : null,
         maxFileSizeMb: t === 'upload' && maxSize.value ? Number(maxSize.value) : null,
-        slug: choice === 'upload' ? slug.value.trim().toLowerCase() || null : null,
+        slug: slug.value.trim() || null,
         caption: t === 'upload' ? caption.value.trim() || null : null,
       });
       showResult(share);

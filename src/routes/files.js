@@ -132,7 +132,7 @@ function noteQuotaUse(user, size) {
   const cached = quotaCache.get(user.username);
   if (cached) cached.bytes += size;
 }
-export { personalUsage };
+export { personalUsage, noteQuotaUse };
 
 /** Сколько байт во всех хранилищах под префиксом (только то, что пользователь может читать). */
 export async function treeSize(prefix, user) {
@@ -639,6 +639,7 @@ export async function dragDownload(req, res) {
   const { body, contentType, size } = await ref.st.getStream(ref.rel).catch(() => { throw new HttpError(404, 'Файл не найден'); });
   res.setHeader('Content-Type', safeContentType(contentType) || 'application/octet-stream');
   res.setHeader('Content-Disposition', contentDisposition(nameFromKey(ref.rel)));
+  res.setHeader('Content-Security-Policy', "sandbox; default-src 'none'");
   if (Number.isSafeInteger(size)) res.setHeader('Content-Length', size);
   res.setHeader('Cache-Control', 'no-store');
   if (req.method === 'HEAD') { body.destroy?.(); return res.end(); }
@@ -790,9 +791,15 @@ filesRouter.post('/files/archive', async (req, res) => {
       : folders.length === 1 && !keys.length ? folders[0].slice(0, -1).split('/').pop() : `Архив (${keys.length + folders.length})`;
   const used = new Set();
   const entries = items.map((it) => ({ ...it, path: uniqueName(it.path, used) }));
+  const now = Date.now();
+  for (const [t, a] of archives) if (a.exp < now) archives.delete(t);
+  let userCount = 0;
+  for (const a of archives.values()) if (a.user === req.user.username) userCount++;
+  if (archives.size >= 50 || userCount >= 5) {
+    throw new HttpError(429, 'Слишком много одновременных запросов на архив — подождите немного');
+  }
   const token = crypto.randomBytes(18).toString('base64url');
-  for (const [t, a] of archives) if (a.exp < Date.now()) archives.delete(t);
-  archives.set(token, { user: req.user.username, name, entries, exp: Date.now() + 60_000 });
+  archives.set(token, { user: req.user.username, name, entries, exp: now + 60_000 });
   res.json({ url: `/api/files/archive/${token}`, count: entries.length });
 });
 

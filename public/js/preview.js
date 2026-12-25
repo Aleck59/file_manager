@@ -77,16 +77,23 @@ export function initPreview(appCtx) {
   renderEmpty();
 }
 
-// Панель показывается только в разделе «Диск».
+// Панель показывается только когда открыт файл в разделе «Диск» — иначе не занимает место на экране.
+let previewEnabled = false;
 export function setPreviewEnabled(enabled) {
-  panel().classList.toggle('hidden', !enabled);
-  panel().classList.toggle('flex', enabled);
+  previewEnabled = enabled;
   if (!enabled) closePreview();
 }
 
 function openDrawer(open) {
-  panel().classList.toggle('translate-x-full', !open);
-  backdrop().classList.toggle('hidden', !open);
+  const show = Boolean(open && previewEnabled);
+  panel().classList.toggle('hidden', !show);
+  panel().classList.toggle('flex', show);
+  if (show) {
+    requestAnimationFrame(() => panel().classList.remove('translate-x-full'));
+  } else {
+    panel().classList.add('translate-x-full');
+  }
+  backdrop().classList.toggle('hidden', !show);
 }
 
 export function closePreview() {
@@ -99,7 +106,7 @@ export function closePreview() {
 function header(title) {
   return h('div', { class: 'flex h-14 shrink-0 items-center justify-between border-b border-slate-200 px-4 dark:border-slate-800' },
     h('h2', { class: 'text-sm font-semibold' }, title),
-    h('button', { type: 'button', class: 'icon-btn xl:hidden', 'aria-label': 'Закрыть предпросмотр', onclick: closePreview }, icon('close')));
+    h('button', { type: 'button', class: 'icon-btn', title: 'Закрыть (Esc)', 'aria-label': 'Закрыть предпросмотр', onclick: closePreview }, icon('close')));
 }
 
 function renderEmpty() {

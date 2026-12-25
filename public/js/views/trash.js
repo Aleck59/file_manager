@@ -8,10 +8,20 @@ const DAYS = { one: 'день', few: 'дня', many: 'дней', other: 'дня'
 export function mountTrash(view, ctx) {
   const list = h('ul', { class: 'divide-y divide-slate-100 dark:divide-slate-800' });
   const summary = h('p', { class: 'text-sm text-slate-500 dark:text-slate-400' });
+  let query = '';
+  let lastDays = 0;
+  const searchInput = h('input', {
+    type: 'search', class: 'input py-1.5 pl-9 sm:w-56', placeholder: 'Поиск в корзине',
+    'aria-label': 'Поиск в корзине',
+    oninput: (e) => { query = e.target.value.trim().toLowerCase(); render(lastDays); },
+  });
+  const searchWrap = h('div', { class: 'relative hidden min-w-0 flex-1 sm:flex-none' },
+    h('span', { class: 'pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400' }, icon('search')),
+    searchInput);
   const emptyBtn = ctx.can('admin') && h('button', { type: 'button', class: 'btn-ghost text-rose-600 hover:bg-rose-50 dark:text-rose-400 dark:hover:bg-rose-950', onclick: emptyAll }, icon('trash'), 'Очистить корзину');
   ctx.setHeader(h('h1', { class: 'truncate text-base font-semibold' }, 'Корзина'), [emptyBtn].filter(Boolean));
   view.replaceChildren(h('div', { class: 'mx-auto max-w-5xl space-y-4 p-4 sm:p-6' },
-    summary,
+    h('div', { class: 'flex flex-wrap items-center justify-between gap-3' }, summary, searchWrap),
     h('section', { class: 'card overflow-hidden' }, list)));
 
   let items = [];
@@ -52,7 +62,7 @@ export function mountTrash(view, ctx) {
         e.currentTarget.setAttribute('aria-expanded', String(open));
         e.currentTarget.textContent = open ? 'Скрыть файлы' : `Показать файлы (${it.count})`;
       } }, `Показать файлы (${it.count})`);
-    const li = h('li', { class: 'flex items-start gap-3 px-4 py-3' },
+    const li = h('li', { class: 'flex items-start gap-3 px-4 py-3 transition-colors hover:bg-slate-50 dark:hover:bg-slate-800/40' },
       badge(it),
       h('div', { class: 'min-w-0 flex-1' },
         h('div', { class: 'flex flex-wrap items-center gap-2' },
@@ -70,13 +80,19 @@ export function mountTrash(view, ctx) {
   }
 
   function render(days) {
+    lastDays = days;
     const total = items.reduce((a, it) => a + it.size, 0);
     summary.textContent = days
       ? `Хранится ${pluralize(days, DAYS)}${items.length ? ` · ${formatSize(total)}` : ''}`
       : 'Корзина выключена: файлы удаляются сразу (Настройки → Загрузка файлов).';
-    list.replaceChildren(...(items.length ? items.map(row)
+    searchWrap.classList.toggle('hidden', items.length < 3);
+    const visible = query
+      ? items.filter((it) => `${it.name} ${it.folder ?? ''} ${it.deletedBy ?? ''}`.toLowerCase().includes(query))
+      : items;
+    list.replaceChildren(...(visible.length ? visible.map(row)
       : [h('li', { class: 'flex flex-col items-center gap-2 px-6 py-16 text-center text-sm text-slate-500 dark:text-slate-400' },
-        icon('trash', 'h-8 w-8 text-slate-300 dark:text-slate-600'), 'Корзина пуста')]));
+        icon('trash', 'h-8 w-8 text-slate-300 dark:text-slate-600'),
+        items.length ? 'По запросу ничего не найдено' : 'Корзина пуста')]));
     if (emptyBtn) emptyBtn.disabled = !items.length;
   }
 

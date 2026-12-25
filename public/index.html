@@ -20,7 +20,7 @@
            class="fixed inset-y-0 left-0 z-40 flex w-72 -translate-x-full flex-col border-r border-slate-200 bg-white transition-transform duration-200 lg:static lg:w-64 lg:translate-x-0 dark:border-slate-800 dark:bg-slate-900"
            aria-label="Навигация">
       <div class="flex h-16 shrink-0 items-center justify-between gap-2 px-4">
-        <a href="#/" class="flex items-center gap-2.5 font-semibold tracking-tight">
+        <a href="#/" class="flex items-center gap-2.5 text-base font-semibold tracking-tight text-slate-900 dark:text-white">
           <img id="brand-logo" src="/favicon.svg" alt="" class="h-8 w-8 rounded-lg object-contain">
           <span id="brand-name" class="truncate">Файлообменник</span>
         </a>
@@ -47,14 +47,14 @@
       </nav>
 
       <div id="favorites" class="hidden px-3 pt-4" aria-labelledby="favorites-title">
-        <p id="favorites-title" class="px-1 pb-1 text-xs font-semibold uppercase tracking-wider text-slate-400">Избранное</p>
+        <p id="favorites-title" class="px-1 pb-1 text-xs font-medium text-slate-500 dark:text-slate-400">Избранное</p>
         <ul id="favorites-list" class="space-y-0.5 text-sm"></ul>
       </div>
 
       <div class="mx-4 my-4 border-t border-slate-200 dark:border-slate-800"></div>
 
       <div class="flex items-center justify-between px-4 pb-1">
-        <span class="text-xs font-semibold uppercase tracking-wider text-slate-400">Диск</span>
+        <span class="text-xs font-medium text-slate-500 dark:text-slate-400">Диск</span>
         <button id="tree-new-folder" class="icon-btn h-7 w-7" type="button" data-role="editor" title="Новая папка" aria-label="Новая папка"></button>
       </div>
       <div id="tree" class="min-h-0 flex-1 overflow-y-auto px-2 pb-3 text-sm" role="tree" aria-label="Папки диска"></div>
@@ -67,6 +67,7 @@
             <p id="user-name" class="truncate text-sm font-medium"></p>
             <p id="user-role" class="text-xs text-slate-500 dark:text-slate-400"></p>
           </div>
+          <button id="theme-toggle" class="icon-btn" type="button" title="Переключить тему" aria-label="Переключить тему"></button>
           <button id="logout" class="icon-btn" type="button" title="Выйти" aria-label="Выйти"></button>
         </div>
       </div>

@@ -118,6 +118,21 @@ function initSidebar() {
   }
   $('#sidebar-open').append(icon('menu', 'h-5 w-5'));
   $('#sidebar-close').append(icon('close'));
+  const themeBtn = $('#theme-toggle');
+  const syncThemeBtn = () => {
+    const dark = document.documentElement.dataset.theme === 'dark';
+    themeBtn.replaceChildren(icon(dark ? 'sun' : 'moon'));
+    themeBtn.title = dark ? 'Светлая тема' : 'Тёмная тема';
+    themeBtn.setAttribute('aria-label', themeBtn.title);
+  };
+  syncThemeBtn();
+  window.addEventListener('fm-theme', syncThemeBtn);
+  themeBtn.addEventListener('click', () => {
+    const next = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
+    prefs.set('theme', next);
+    applyTheme(next);
+    syncThemeBtn();
+  });
   $('#logout').append(icon('logout'));
   $('#tree-new-folder')?.append(icon('plus'));
   $('#uploads-hide').append(icon('close'));
