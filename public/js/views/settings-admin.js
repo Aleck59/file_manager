@@ -800,7 +800,9 @@ export function adminSettings(ctx) {
         } else if (r.upToDate) {
           setStatus(status, 'ok', `Установлена последняя версия (${r.currentSha}).`);
         } else {
-          setStatus(status, 'ok', `Доступно обновление: ${r.currentSha} → ${r.remoteSha} (${r.behind} новых коммитов).`);
+          const count = r.behind ? ` (${r.behind} новых коммитов)` : '';
+          const roNote = r.writable === false ? ' Каталог только для чтения: для обновления из интерфейса выполните на сервере sudo bash deploy/install-systemd.sh' : '';
+          setStatus(status, 'ok', `Доступно обновление: ${r.currentSha} → ${r.remoteSha}${count}.${roNote}`);
         }
       } catch (err) {
         setStatus(status, 'error', err.message);

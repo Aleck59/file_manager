@@ -40,8 +40,8 @@ PrivateTmp=true
 PrivateDevices=true
 ProtectSystem=strict
 ProtectHome=@PROTECT_HOME@
-# Писать приложению можно только в data/ (users.json, settings.json, revoked.json).
-ReadWritePaths=@APP_DIR@/data
+# Писать приложению можно только в свой каталог (data/ и автообновление git из интерфейса).
+ReadWritePaths=@APP_DIR@
 ProtectKernelTunables=true
 ProtectKernelModules=true
 ProtectKernelLogs=true
