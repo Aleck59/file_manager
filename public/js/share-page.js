@@ -168,14 +168,24 @@ async function download(key, button) {
 }
 
 async function downloadZip(payload, button) {
-  if (button) button.disabled = true;
+  let prevNodes = null;
+  if (button) {
+    button.disabled = true;
+    prevNodes = [...button.childNodes];
+    button.replaceChildren(icon('clock'), 'Собираем архив…');
+  }
   try {
     const { url } = await call('POST', '/archive', payload);
     window.location.assign(url);
   } catch (err) {
     toast(err.message, 'error');
   } finally {
-    if (button) setTimeout(() => { button.disabled = false; }, 2000);
+    if (button) {
+      setTimeout(() => {
+        button.disabled = false;
+        if (prevNodes) button.replaceChildren(...prevNodes);
+      }, 2000);
+    }
   }
 }
 
@@ -311,6 +321,14 @@ function previewDialog(files, startIndex) {
     if (e.key === 'ArrowLeft') step(-1);
     else if (e.key === 'ArrowRight') step(1);
   };
+  let touchX = null;
+  body.addEventListener('touchstart', (e) => { if (e.touches.length === 1) touchX = e.touches[0].clientX; }, { passive: true });
+  body.addEventListener('touchend', (e) => {
+    if (touchX === null || !e.changedTouches.length) return;
+    const dx = e.changedTouches[0].clientX - touchX;
+    touchX = null;
+    if (Math.abs(dx) >= 48) step(dx < 0 ? 1 : -1);
+  }, { passive: true });
   dialog.addEventListener('keydown', onKey);
   dialog.addEventListener('close', () => dialog.remove());
   dialog.addEventListener('click', (e) => { if (e.target === dialog) dialog.close(); });
@@ -578,7 +596,7 @@ function uploadView(info) {
   const daysLeft = info.expiresAt ? Math.ceil((Date.parse(info.expiresAt) - Date.now()) / 86_400_000) : null;
   const due = info.request && info.expiresAt && h('p', { class: `rounded-xl px-4 py-2.5 text-center text-sm ${daysLeft <= 1 ? 'bg-amber-50 text-amber-800 dark:bg-amber-950/50 dark:text-amber-200' : 'bg-slate-50 text-slate-600 dark:bg-slate-800/60 dark:text-slate-300'}` },
     `Нужно прислать до ${formatDate(info.expiresAt)}`, daysLeft > 0 ? ` · осталось ${daysLeft} дн.` : '');
-  const finish = h('button', { type: 'button', class: 'btn-primary hidden w-full py-3 text-base', onclick: finishRequest }, icon('check', 'h-5 w-5'), 'Готово — отправить');
+  const finish = h('button', { type: 'button', class: 'btn-primary hidden w-full py-3 text-base', onclick: finishRequest }, icon('check', 'h-5 w-5'), 'Отправить файлы');
   async function finishRequest() {
     finish.disabled = true;
     try {

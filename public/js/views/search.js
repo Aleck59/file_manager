@@ -2,7 +2,7 @@
 // Адрес: #/search?q=…&category=image&label=red — можно добавить в закладки.
 import { api } from '../api.js';
 import { LABELS, labelDot } from '../labels.js';
-import { FILES, fileBadge, folderLabel, formatDate, formatDateShort, formatSize, h, icon, pluralize, toast } from '../ui.js';
+import { copyToClipboard, FILES, fileBadge, folderLabel, formatDate, formatDateShort, formatSize, h, icon, pluralize, toast } from '../ui.js';
 import { diskHash } from './disk.js';
 
 const CATEGORIES = [
@@ -69,21 +69,41 @@ export function mountSearch(view, ctx, params) {
 
   view.replaceChildren(h('div', { class: 'mx-auto max-w-5xl space-y-4 p-4 sm:p-6' }, form, status, resultsCard));
 
+  const highlight = (text) => {
+    const q = state.q.trim();
+    if (!q) return [text];
+    const low = text.toLowerCase();
+    const qLow = q.toLowerCase();
+    const out = [];
+    let pos = 0;
+    let idx;
+    while ((idx = low.indexOf(qLow, pos)) >= 0) {
+      if (idx > pos) out.push(text.slice(pos, idx));
+      out.push(h('mark', { class: 'hl' }, text.slice(idx, idx + q.length)));
+      pos = idx + q.length;
+    }
+    if (pos < text.length) out.push(text.slice(pos));
+    return out;
+  };
   const open = (f) => { ctx.selectAfterNavigate = f.key; ctx.navigate(diskHash(f.folder)); };
-  const folderRow = (f) => h('li', {},
-    h('a', { href: diskHash(f.path), class: 'flex items-center gap-3 px-4 py-2.5 hover:bg-slate-50 dark:hover:bg-slate-800/60' },
+  const folderRow = (f) => h('li', { class: 'flex items-center gap-1 pr-2 transition-colors hover:bg-slate-50 dark:hover:bg-slate-800/60' },
+    h('a', { href: diskHash(f.path), class: 'flex min-w-0 flex-1 items-center gap-3 px-4 py-2.5' },
       h('span', { class: 'flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-brand-50 text-brand-600 dark:bg-brand-950/60 dark:text-brand-400' }, icon('folder')),
       h('span', { class: 'min-w-0 flex-1' },
-        h('span', { class: 'flex items-center gap-2' }, h('span', { class: 'truncate text-sm font-medium' }, f.name), labelDot(f.label)),
-        h('span', { class: 'block truncate text-xs text-slate-500 dark:text-slate-400' }, folderLabel(f.path)))));
-  const fileRow = (f) => h('li', {},
-    h('button', { type: 'button', class: 'flex w-full items-center gap-3 px-4 py-2.5 text-left hover:bg-slate-50 dark:hover:bg-slate-800/60', onclick: () => open(f) },
+        h('span', { class: 'flex items-center gap-2' }, h('span', { class: 'truncate text-sm font-medium' }, ...highlight(f.name)), labelDot(f.label)),
+        h('span', { class: 'block truncate text-xs text-slate-500 dark:text-slate-400' }, folderLabel(f.path)))),
+    h('button', { type: 'button', class: 'icon-btn h-8 w-8 shrink-0', title: 'Скопировать имя', 'aria-label': `Скопировать имя «${f.name}»`,
+      onclick: async () => { await copyToClipboard(f.name); toast('Имя скопировано', 'success'); } }, icon('copy', 'h-3.5 w-3.5')));
+  const fileRow = (f) => h('li', { class: 'flex items-center gap-1 pr-2 transition-colors hover:bg-slate-50 dark:hover:bg-slate-800/60' },
+    h('button', { type: 'button', class: 'flex min-w-0 flex-1 items-center gap-3 px-4 py-2.5 text-left', onclick: () => open(f) },
       fileBadge(f.name),
       h('span', { class: 'min-w-0 flex-1' },
-        h('span', { class: 'flex items-center gap-2' }, h('span', { class: 'truncate text-sm font-medium' }, f.name), labelDot(f.label)),
+        h('span', { class: 'flex items-center gap-2' }, h('span', { class: 'truncate text-sm font-medium' }, ...highlight(f.name)), labelDot(f.label)),
         h('span', { class: 'block truncate text-xs text-slate-500 dark:text-slate-400' }, folderLabel(f.folder))),
       h('span', { class: 'hidden shrink-0 text-right text-xs tabular-nums text-slate-500 sm:block dark:text-slate-400', title: formatDate(f.lastModified) },
-        h('span', { class: 'block' }, formatSize(f.size)), h('span', { class: 'block' }, formatDateShort(f.lastModified, { time: false })))));
+        h('span', { class: 'block' }, formatSize(f.size)), h('span', { class: 'block' }, formatDateShort(f.lastModified, { time: false })))),
+    h('button', { type: 'button', class: 'icon-btn h-8 w-8 shrink-0', title: 'Скопировать имя', 'aria-label': `Скопировать имя «${f.name}»`,
+      onclick: async () => { await copyToClipboard(f.name); toast('Имя скопировано', 'success'); } }, icon('copy', 'h-3.5 w-3.5')));
 
   async function run() {
     const params = { q: state.q, category: state.category, label: state.label };

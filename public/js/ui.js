@@ -362,6 +362,8 @@ export function openDialog({ title, text, fields = [], confirmLabel = 'OK', dang
       } catch (err) {
         error.textContent = err.message;
         error.classList.remove('hidden');
+        const bad = form.querySelector(':invalid') ?? form.querySelector('input:not([type=checkbox]), select');
+        bad?.focus();
       } finally {
         submit.disabled = false;
       }
@@ -465,4 +467,7 @@ export const prefs = {
 export function applyTheme(pref = prefs.get('theme', 'system')) {
   const dark = pref === 'dark' || (pref === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches);
   document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+  document.documentElement.style.colorScheme = dark ? 'dark' : 'light';
+  const meta = document.querySelector('meta[name="theme-color"]');
+  if (meta) meta.setAttribute('content', dark ? '#020617' : '#f8fafc');
 }

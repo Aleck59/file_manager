@@ -208,12 +208,13 @@ let statsTimer;
 // Шкала места внизу левой панели: занято из доступного (квоты хранилищ или личной папки).
 function storageMeter(used, total, label) {
   const share = total ? Math.min(1, used / total) : 0;
-  const tone = share > 0.95 ? 'bg-rose-500' : share > 0.8 ? 'bg-amber-400' : 'bg-brand-500';
+  const tone = share > 0.9 ? 'bg-rose-500' : share > 0.75 ? 'bg-amber-400' : 'bg-brand-500';
+  const textTone = share > 0.9 ? 'text-rose-600 dark:text-rose-400' : share > 0.75 ? 'text-amber-700 dark:text-amber-400' : '';
   const fill = h('div', { class: `h-full rounded-full ${tone} transition-[width] duration-500` });
   fill.style.width = `${Math.max(share * 100, used ? 2 : 0)}%`; // CSSOM: inline-стили запрещены CSP
   return h('div', { class: 'space-y-1.5' },
     total ? h('div', { class: 'h-1.5 overflow-hidden rounded-full bg-slate-200 dark:bg-slate-800', role: 'meter', 'aria-valuemin': 0, 'aria-valuemax': total, 'aria-valuenow': used, 'aria-label': label }, fill) : null,
-    h('p', { class: 'tabular-nums' }, total ? `${label} ${formatSize(used)} из ${formatSize(total)}` : `${label} ${formatSize(used)}`));
+    h('p', { class: `tabular-nums ${textTone}` }, total ? `${label} ${formatSize(used)} из ${formatSize(total)}` : `${label} ${formatSize(used)}`));
 }
 
 function refreshStats() {

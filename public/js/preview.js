@@ -63,6 +63,7 @@ function resizeEdge() {
 const fillPanel = (...nodes) => panel().replaceChildren(edge, ...nodes);
 const backdrop = () => $('#preview-backdrop');
 let current = null; // ключ открытого файла — защита от гонок при быстром переключении
+let activePreview = null; // { download, copyLink, step } — для горячих клавиш D / L / ← / →
 let ctx;
 
 export function initPreview(appCtx) {
@@ -72,7 +73,16 @@ export function initPreview(appCtx) {
   if (saved > 0) setPanelWidth(saved, false);
   backdrop().addEventListener('click', closePreview);
   document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && current && !document.querySelector('dialog[open]')) closePreview();
+    if (!current || document.querySelector('dialog[open]')) return;
+    if (e.key === 'Escape') { closePreview(); return; }
+    const el = document.activeElement;
+    if (el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName))) return;
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    const k = e.key.toLowerCase();
+    if (k === 'd' && activePreview?.download) { e.preventDefault(); activePreview.download(); }
+    else if (k === 'l' && activePreview?.copyLink) { e.preventDefault(); activePreview.copyLink(); }
+    else if (e.key === 'ArrowLeft' && activePreview?.step) { e.preventDefault(); activePreview.step(-1); }
+    else if (e.key === 'ArrowRight' && activePreview?.step) { e.preventDefault(); activePreview.step(1); }
   });
   renderEmpty();
 }
@@ -98,6 +108,7 @@ function openDrawer(open) {
 
 export function closePreview() {
   current = null;
+  activePreview = null;
   openDrawer(false);
   renderEmpty();
   ctx?.onPreviewClosed?.();
@@ -426,11 +437,28 @@ export async function showPreview(file, { folder, onDelete, onRename, onMove, ga
     h('button', { type: 'button', class: 'btn-primary col-span-2', onclick: download }, icon('download'), 'Скачать'),
     ...secondary);
 
+  const siblingList = siblings?.() ?? [];
+  const sibIndex = siblingList.findIndex((x) => x.key === file.key);
+  const stepSibling = (delta) => {
+    const target = siblingList[sibIndex + delta];
+    if (target) showPreview(target, { folder, onDelete, onRename, onMove, gallery, siblings });
+  };
+  activePreview = { download, copyLink, step: siblingList.length > 1 ? stepSibling : null };
+
   body.replaceChildren(
-    await mediaFor(info, file, gallery, siblings?.() ?? []),
-    h('div', {},
-      h('h3', { class: 'break-words text-base font-semibold leading-snug' }, file.name),
-      h('p', { class: 'mt-0.5 text-xs text-slate-500 dark:text-slate-400' }, folderLabel(folder))),
+    await mediaFor(info, file, gallery, siblingList),
+    h('div', { class: 'flex items-start gap-2' },
+      h('div', { class: 'min-w-0 flex-1' },
+        h('h3', { class: 'break-words text-base font-semibold leading-snug' }, file.name),
+        h('p', { class: 'mt-0.5 text-xs text-slate-500 dark:text-slate-400' }, folderLabel(folder))),
+      h('button', {
+        type: 'button', class: 'icon-btn h-8 w-8 shrink-0', title: 'Скопировать имя файла', 'aria-label': 'Скопировать имя файла',
+        onclick: async () => { await copyToClipboard(file.name); toast('Имя скопировано', 'success'); },
+      }, icon('copy', 'h-3.5 w-3.5')),
+      h('button', {
+        type: 'button', class: 'icon-btn h-8 w-8 shrink-0', title: 'Скопировать адрес в приложении', 'aria-label': 'Скопировать адрес файла',
+        onclick: async () => { await copyToClipboard(location.href); toast('Адрес скопирован', 'success'); },
+      }, icon('link', 'h-3.5 w-3.5'))),
     actions,
     h('dl', { class: 'divide-y divide-slate-100 text-sm dark:divide-slate-800' },
       metaRow('Размер', formatSize(info.size)),

@@ -8,12 +8,14 @@
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="manifest" href="/manifest.webmanifest">
   <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
-  <meta name="theme-color" content="#11866c">
+  <meta name="theme-color" content="#f8fafc">
+  <link rel="preload" href="/fonts/onest-cyrillic.woff2" as="font" type="font/woff2" crossorigin>
   <script src="/js/theme.js"></script>
   <link rel="stylesheet" href="/css/app.css">
   <script type="module" src="/js/app.js"></script>
 </head>
 <body class="h-dvh overflow-hidden">
+  <a href="#view" class="skip-link">Перейти к содержимому</a>
   <div class="flex h-full">
     <!-- ===== Левая панель: навигация + дерево диска ===== -->
     <aside id="sidebar"
@@ -21,8 +23,8 @@
            aria-label="Навигация">
       <div class="flex h-16 shrink-0 items-center justify-between gap-2 px-4">
         <a href="#/" class="flex items-center gap-2.5 text-base font-semibold tracking-tight text-slate-900 dark:text-white">
-          <img id="brand-logo" src="/favicon.svg" alt="" class="h-8 w-8 rounded-lg object-contain">
-          <span id="brand-name" class="truncate">Файлообменник</span>
+          <img id="brand-logo" src="/favicon.svg" alt="" width="32" height="32" class="h-8 w-8 rounded-lg object-contain">
+          <span id="brand-name" class="truncate" translate="no">Файлообменник</span>
         </a>
         <button id="sidebar-close" class="icon-btn lg:hidden" type="button" aria-label="Закрыть меню"></button>
       </div>
@@ -31,7 +33,7 @@
         <button id="palette-open" type="button" class="flex w-full items-center gap-2.5 rounded-lg border border-slate-200 px-3 py-1.5 text-sm text-slate-500 transition-colors hover:border-slate-300 hover:text-slate-700 dark:border-slate-800 dark:text-slate-400 dark:hover:border-slate-700 dark:hover:text-slate-200" aria-keyshortcuts="Control+K">
           <span id="palette-icon" class="inline-flex"></span>
           <span class="flex-1 text-left">Найти…</span>
-          <kbd class="kbd">Ctrl K</kbd>
+          <kbd class="kbd" translate="no">Ctrl&nbsp;K</kbd>
         </button>
       </div>
 
@@ -110,7 +112,7 @@
 
   <input id="file-input" type="file" multiple class="sr-only" tabindex="-1" aria-hidden="true">
   <input id="folder-input" type="file" multiple webkitdirectory class="sr-only" tabindex="-1" aria-hidden="true">
-  <div id="toasts" class="pointer-events-none fixed inset-x-0 bottom-4 z-[60] flex flex-col items-center gap-2 px-4" aria-live="assertive"></div>
+  <div id="toasts" class="pointer-events-none fixed inset-x-0 bottom-4 z-[60] flex flex-col items-center gap-2 px-4" aria-live="polite"></div>
   <div id="chart-tooltip" class="pointer-events-none fixed z-[70] hidden rounded-lg bg-slate-900 px-3 py-2 text-xs text-white shadow-lg dark:bg-white dark:text-slate-900" role="tooltip"></div>
 </body>
 </html>

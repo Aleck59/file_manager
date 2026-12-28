@@ -7,6 +7,8 @@
   <meta name="referrer" content="no-referrer">
   <title>Файлообменник</title>
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <meta name="theme-color" content="#f8fafc">
+  <link rel="preload" href="/fonts/onest-cyrillic.woff2" as="font" type="font/woff2" crossorigin>
   <script src="/js/theme.js"></script>
   <link rel="stylesheet" href="/css/app.css">
   <script type="module" src="/js/share-page.js"></script>
@@ -14,8 +16,8 @@
 <body class="login-bg min-h-screen">
   <main class="mx-auto flex min-h-screen w-full max-w-2xl flex-col px-4 py-10">
     <header class="relative mb-8 flex items-center justify-center gap-2.5">
-      <img id="brand-logo" src="/favicon.svg" alt="" class="h-8 w-8 rounded-lg object-contain">
-      <span id="brand-name" class="text-base font-semibold tracking-tight">Файлообменник</span>
+      <img id="brand-logo" src="/favicon.svg" alt="" width="32" height="32" class="h-8 w-8 rounded-lg object-contain">
+      <span id="brand-name" class="text-base font-semibold tracking-tight" translate="no">Файлообменник</span>
       <button id="share-theme" type="button" class="icon-btn absolute right-0" title="Переключить тему" aria-label="Переключить тему"></button>
     </header>
     <div id="share" class="card p-6 shadow-lg shadow-slate-900/5" aria-live="polite">
@@ -23,6 +25,6 @@
     </div>
     <p id="share-foot" class="mt-4 text-center text-xs text-slate-500 dark:text-slate-400"></p>
   </main>
-  <div id="toasts" class="pointer-events-none fixed inset-x-0 bottom-4 z-[60] flex flex-col items-center gap-2 px-4" aria-live="assertive"></div>
+  <div id="toasts" class="pointer-events-none fixed inset-x-0 bottom-4 z-[60] flex flex-col items-center gap-2 px-4" aria-live="polite"></div>
 </body>
 </html>

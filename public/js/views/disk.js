@@ -55,6 +55,7 @@ export function storageNotice(ctx) {
 const FOLDER_DRAG = 'application/x-fm-folder'; // перетаскивание папок внутри диска
 let dragUnsupported = false; // сервер не выдаёт ссылки для перетаскивания (старая версия)
 const dragUrls = new Map(); // ключ файла → {url, until} — для перетаскивания на рабочий стол
+const scrollMemory = new Map(); // путь папки → scrollTop (возврат «Назад» на ту же позицию)
 
 // Буфер обмена диска (Ctrl+C / Ctrl+X → Ctrl+V) и история для отмены (Ctrl+Z):
 // живут, пока открыта вкладка, — переходы по папкам их не сбрасывают.
@@ -144,8 +145,10 @@ export function mountDisk(view, ctx, folder, { selectKey, selectId } = {}) {
   }
   const canEdit = ctx.can('editor');
   const [sortBy, sortDir] = prefs.get('sort', 'date-desc').split('-');
+  const hashQ = location.hash.includes('?') ? new URLSearchParams(location.hash.slice(location.hash.indexOf('?') + 1)) : null;
+  const initFilter = ['image', 'video', 'document', 'archive', 'shared'].includes(hashQ?.get('filter')) ? hashQ.get('filter') : '';
   const state = {
-    folders: [], files: [], cursor: null, loading: false, query: '', filter: '',
+    folders: [], files: [], cursor: null, loading: false, query: '', filter: initFilter,
     selected: selectKey ?? null, // файл в панели предпросмотра
     checked: new Set(), // выбранные (несколько) файлы — ключи
     checkedFolders: new Set(), // выбранные папки — пути
@@ -213,12 +216,16 @@ export function mountDisk(view, ctx, folder, { selectKey, selectId } = {}) {
     onclick: () => setLayout(layout),
   }, icon(layout === 'list' ? 'list' : 'grid')));
   const layoutSwitch = h('div', { class: 'segmented segmented-icons', role: 'group', 'aria-label': 'Вид' }, layoutBtns);
+  const densityBtn = h('button', {
+    type: 'button', class: 'icon-btn hidden md:inline-flex',
+    onclick: () => setDensity(density === 'compact' ? 'normal' : 'compact'),
+  }, icon('menu'));
 
   const toolbar = h('div', { class: 'flex items-center gap-2' },
     h('div', { class: 'search-box relative min-w-0 flex-1 sm:w-56 sm:flex-none' },
       h('span', { class: 'pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400' }, icon('search')),
       search),
-    sortBtn, layoutSwitch,
+    sortBtn, layoutSwitch, densityBtn,
     h('button', { type: 'button', class: 'icon-btn hidden sm:inline-flex', title: 'Обновить', 'aria-label': 'Обновить', onclick: () => load() }, icon('refresh')));
 
   // Панель действий над выбранными файлами — появляется вместо сводки.
@@ -379,17 +386,17 @@ export function mountDisk(view, ctx, folder, { selectKey, selectId } = {}) {
     headCells.name, headCells.size, headCells.date, headCells.actions);
   renderHead();
 
-  const dropzone = canEdit && h('div', { class: 'dropzone group hidden items-center sm:flex gap-3 rounded-xl border border-dashed border-slate-300 bg-white/70 px-3.5 py-2 text-sm dark:border-slate-700 dark:bg-slate-900/50' },
+  const dropzone = canEdit && h('div', { class: 'dropzone group hidden items-center sm:flex gap-3 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-sm dark:border-slate-800 dark:bg-slate-900' },
     h('span', { class: 'flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-brand-50 text-brand-600 dark:bg-brand-950 dark:text-brand-400' }, icon('upload')),
     h('p', { class: 'min-w-0 flex-1 text-slate-600 dark:text-slate-300', title: 'Файлы и папки можно перетащить сюда или вставить из буфера (Ctrl+V)' },
-      'Перетащите сюда или загрузите ',
+      'Загрузить: ',
       h('button', { type: 'button', class: 'link', onclick: () => ctx.pickFiles(folder) }, 'файлы'),
       ' · ',
       h('button', { type: 'button', class: 'link', onclick: () => ctx.pickFolder(folder) }, 'папку'),
       ' · ',
       h('button', { type: 'button', class: 'link', onclick: () => ctx.importFromUrl(folder) }, 'по ссылке')),
     h('span', { class: 'hidden items-center gap-1.5 text-xs text-slate-400 lg:inline-flex' },
-      h('kbd', { class: 'kbd' }, 'Ctrl V'), 'вставка'));
+      h('kbd', { class: 'kbd', translate: 'no' }, 'Ctrl\u00a0V'), 'вставка'));
 
   const overlay = h('div', { class: 'drop-overlay pointer-events-none absolute inset-3 z-10 hidden items-center justify-center rounded-2xl border-2 border-dashed border-brand-500 bg-brand-50/90 backdrop-blur-sm dark:bg-brand-950/80' },
     h('div', { class: 'text-center' },
@@ -405,11 +412,17 @@ export function mountDisk(view, ctx, folder, { selectKey, selectId } = {}) {
     ['archive', 'Архивы'],
     ['shared', 'Со ссылкой'],
   ];
+  const syncFilterUrl = () => {
+    const base = location.hash.split('?')[0] || diskHash(folder);
+    const next = state.filter ? `${base}?filter=${encodeURIComponent(state.filter)}` : base;
+    if (location.hash !== next) history.replaceState(null, '', next);
+  };
   const filterChips = QUICK_FILTERS.map(([val, label]) => h('button', {
     type: 'button', class: 'label-chip', 'aria-pressed': String(state.filter === val), dataset: { filter: val },
     onclick: () => {
       state.filter = state.filter === val && val !== '' ? '' : val;
       for (const b of filterChips) b.setAttribute('aria-pressed', String(b.dataset.filter === state.filter));
+      syncFilterUrl();
       renderList();
     },
   }, label));
@@ -663,6 +676,19 @@ export function mountDisk(view, ctx, folder, { selectKey, selectId } = {}) {
   }
   const groupHead = (label) => h('div', { class: 'list-group-head', role: 'presentation' }, label);
 
+  const parentPath = folder !== homeFolder ? (crumbs.length >= 2 ? crumbs[crumbs.length - 2][1] : homeFolder) : null;
+  const parentRow = () => parentPath !== null && !state.query && !state.filter && state.layout === 'list' && h('li', {
+    class: 'file-row text-slate-500 dark:text-slate-400',
+    onclick: () => ctx.navigate(diskHash(parentPath)),
+  },
+  h('div', { class: 'flex min-w-0 items-center gap-3' },
+    h('span', { class: 'check-cell' }),
+    h('span', { class: 'flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400' }, icon('chevronLeft')),
+    h('span', { class: 'truncate text-sm font-medium' }, '.. (На уровень выше)')),
+  h('span', { class: 'hidden md:block' }),
+  h('span', { class: 'hidden md:block' }),
+  h('span', { class: 'hidden md:block' }));
+
   function renderList() {
     const { folders, files } = visible();
     const showFilters = state.files.length > 0;
@@ -671,9 +697,11 @@ export function mountDisk(view, ctx, folder, { selectKey, selectId } = {}) {
     const focusedKey = document.activeElement?.closest?.('#view [role=option]')?.dataset;
     list.className = state.layout === 'grid' ? 'file-grid' : 'file-list';
     head.classList.toggle('md:grid', state.layout === 'list');
-    list.replaceChildren(...(state.group ? groupedNodes(folders, files)
+    const up = parentRow();
+    const bodyNodes = state.group ? groupedNodes(folders, files)
       : state.mixed ? mixedOrder(folders, files)
-        : [...folders.map(folderItem), ...files.map(fileItem)]));
+        : [...folders.map(folderItem), ...files.map(fileItem)];
+    list.replaceChildren(...(up ? [up, ...bodyNodes] : bodyNodes));
     // Клавиатурный фокус переживает перерисовку (сортировку, выбор).
     const restore = focusedKey && list.querySelector(focusedKey.key ? `[data-key="${CSS.escape(focusedKey.key)}"]` : `[data-folder="${CSS.escape(focusedKey.folder ?? '')}"]`);
     setRoving(restore ?? list.firstElementChild);
@@ -712,9 +740,8 @@ export function mountDisk(view, ctx, folder, { selectKey, selectId } = {}) {
           } }, icon('close'), 'Сбросить фильтр')),
         state.query && h('div', { class: 'mt-5 flex justify-center' },
           h('a', { class: 'btn-ghost', href: searchHash({ q: search.value.trim() }) }, icon('search'), 'Искать по всему диску')),
-        canEdit && !filtered && h('div', { class: 'mt-5 flex justify-center gap-2' },
-          h('button', { type: 'button', class: 'btn-primary', onclick: () => ctx.pickFiles(folder) }, icon('upload'), 'Загрузить файлы'),
-          h('button', { type: 'button', class: 'btn-ghost', onclick: () => ctx.pickFolder(folder) }, icon('folderUp'), 'Папку')));
+        canEdit && !filtered && h('div', { class: 'mt-5 flex justify-center' },
+          h('button', { type: 'button', class: 'btn-primary', onclick: () => ctx.pickFiles(folder) }, icon('upload'), 'Загрузить файлы')));
     }
     loadMoreWrap.classList.toggle('hidden', !state.cursor);
     renderBulk();
@@ -741,7 +768,8 @@ export function mountDisk(view, ctx, folder, { selectKey, selectId } = {}) {
     bulkBar.classList.toggle('hidden', !n);
     bulkBar.classList.toggle('flex', n > 0);
     summary.classList.toggle('hidden', n > 0);
-    bulkCount.textContent = `Выбрано: ${n}`;
+    const selectedBytes = checkedFiles().reduce((sum, f) => sum + (f.size ?? 0), 0);
+    bulkCount.textContent = selectedBytes ? `Выбрано: ${n} · ${formatSize(selectedBytes)}` : `Выбрано: ${n}`;
     bulkCount.title = [state.checkedFolders.size && pluralize(state.checkedFolders.size, FOLDERS), state.checked.size && pluralize(state.checked.size, FILES)].filter(Boolean).join(', ');
     // Ссылки и перенос между хранилищами — только для файлов.
     for (const b of bulkBar.querySelectorAll('.files-only')) b.classList.toggle('hidden', !state.checked.size);
@@ -846,6 +874,10 @@ export function mountDisk(view, ctx, folder, { selectKey, selectId } = {}) {
   function applyView() {
     card.classList.toggle('density-compact', density === 'compact');
     card.style.setProperty('--tile-min', { s: '7.5rem', m: '9.5rem', l: '13rem' }[tileSize]);
+    densityBtn.title = density === 'compact' ? 'Обычный список' : 'Компактный список';
+    densityBtn.setAttribute('aria-label', densityBtn.title);
+    densityBtn.setAttribute('aria-pressed', String(density === 'compact'));
+    densityBtn.classList.toggle('text-brand-600', density === 'compact');
   }
   function setDensity(v) { density = v; prefs.set('density', v); applyView(); if (state.layout !== 'list') setLayout('list'); }
   function setTileSize(v) { tileSize = v; prefs.set('tile-size', v); applyView(); if (state.layout !== 'grid') setLayout('grid'); }
@@ -1317,7 +1349,9 @@ export function mountDisk(view, ctx, folder, { selectKey, selectId } = {}) {
     const files = checkedFiles();
     const folders = checkedFolders();
     if (!files.length && !folders.length) return;
-    if (!(await confirmDialog(`Удалить ${selectionLabel(files, folders)}?`, `${folders.length ? 'Папки со всем содержимым и файлы' : 'Файлы'} ${trashNote('будут перемещены', 'будут удалены')} Выданные ссылки перестанут работать.`))) return;
+    const bytes = files.reduce((s, f) => s + (f.size ?? 0), 0);
+    const sizeNote = bytes ? ` (${formatSize(bytes)})` : '';
+    if (!(await confirmDialog(`Удалить ${selectionLabel(files, folders)}${sizeNote}?`, `${folders.length ? 'Папки со всем содержимым и файлы' : 'Файлы'} ${trashNote('будут перемещены', 'будут удалены')} Выданные ссылки перестанут работать.`))) return;
     const done = [];
     const trashIds = [];
     let failed = 0;
@@ -1770,7 +1804,10 @@ export function mountDisk(view, ctx, folder, { selectKey, selectId } = {}) {
     });
   }
 
-  load();
+  load().then(() => {
+    const savedScroll = scrollMemory.get(folder);
+    if (!unmounted && savedScroll > 0 && !selectKey && !selectId) view.scrollTop = savedScroll;
+  });
 
   return {
     // Загрузка завершилась: файл в этой папке — добавляем; в её подпапке — показываем подпапку.
@@ -1799,6 +1836,7 @@ export function mountDisk(view, ctx, folder, { selectKey, selectId } = {}) {
     },
     refresh,
     unmount() {
+      scrollMemory.set(folder, view.scrollTop);
       unmounted = true;
       cleanup.forEach((fn) => fn());
       ctx.newFolderHere = null;

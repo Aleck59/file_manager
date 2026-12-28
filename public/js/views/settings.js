@@ -122,5 +122,20 @@ export function mountSettings(view, ctx) {
   view.replaceChildren(h('div', { class: 'mx-auto max-w-4xl space-y-6 p-4 sm:p-6' },
     jumpNav, ...sections, versionLine));
 
-  return { unmount() {} };
+  // Предупреждение о несохранённых правках при закрытии вкладки.
+  let dirty = false;
+  const markDirty = () => { dirty = true; };
+  const clearDirty = () => { dirty = false; };
+  const onBeforeUnload = (e) => { if (dirty) { e.preventDefault(); e.returnValue = ''; } };
+  view.addEventListener('input', markDirty);
+  view.addEventListener('submit', clearDirty);
+  window.addEventListener('beforeunload', onBeforeUnload);
+
+  return {
+    unmount() {
+      view.removeEventListener('input', markDirty);
+      view.removeEventListener('submit', clearDirty);
+      window.removeEventListener('beforeunload', onBeforeUnload);
+    },
+  };
 }
